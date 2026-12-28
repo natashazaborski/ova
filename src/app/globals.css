@@ -1,0 +1,200 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-inter), "Segoe UI", system-ui, sans-serif;
+  --font-heading: var(--font-manrope), "Segoe UI", system-ui, sans-serif;
+  --font-display: var(--font-instrument), Georgia, serif;
+}
+
+@theme {
+  --color-canvas: #faf8f5;
+  --color-surface: #ffffff;
+  --color-primary: #35273e;
+  --color-primary-hover: #493656;
+  --color-rose: #d8a7ad;
+  --color-selected: #f4e5e5;
+  --color-sage: #a8beb1;
+  --color-sage-soft: #e6eeea;
+  --color-action: #23685f;
+  --color-ink: #29282e;
+  --color-ink-soft: #5e5865;
+  --color-learn: #e9e4f2;
+  --color-warning: #912f47;
+  --color-warning-soft: #fbf1f2;
+  --color-rule: #e2dbd4;
+  --color-control: #8b828c;
+
+  --radius-card: 20px;
+  --radius-control: 14px;
+  --shadow-panel: 0 6px 24px rgb(53 39 62 / 8%);
+}
+
+:root {
+  --header-height: 3.75rem;
+  --tabs-height: 3.75rem;
+}
+
+html {
+  background: var(--color-canvas);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2,
+h3 {
+  color: var(--color-primary);
+  text-wrap: balance;
+}
+
+/* Keep targets clear of the sticky header and the return bar. */
+[id],
+[data-return-key] {
+  scroll-margin-top: calc(var(--header-height) + 4.5rem);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-action);
+  outline-offset: 3px;
+}
+
+summary {
+  list-style: none;
+  cursor: pointer;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+details[open] > summary .when-closed,
+details:not([open]) > summary .when-open {
+  display: none;
+}
+details[open] > summary .turn {
+  rotate: 180deg;
+}
+
+@utility wrap {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding-inline: 16px;
+  @media (min-width: 48rem) {
+    padding-inline: 24px;
+  }
+}
+
+@utility kicker {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--color-action);
+}
+
+@utility title-display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  /* The vw cap keeps long names whole when text is enlarged. */
+  font-size: min(clamp(2.5rem, 1.9rem + 2.6vw, 3.75rem), 14vw);
+  line-height: 1.05;
+  letter-spacing: -0.012em;
+}
+
+@utility title-section {
+  font-family: var(--font-heading);
+  font-weight: 650;
+  font-size: clamp(1.375rem, 1.25rem + 0.55vw, 1.75rem);
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+
+@utility btn {
+  overflow-wrap: break-word;
+  display: inline-flex;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  padding: 0.625rem 1.5rem;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 180ms;
+}
+
+@utility btn-primary {
+  background: var(--color-primary);
+  color: #fff;
+  &:hover {
+    background: var(--color-primary-hover);
+  }
+}
+
+@utility btn-quiet {
+  border: 1.5px solid var(--color-control);
+  color: var(--color-primary);
+  &:hover {
+    background: var(--color-selected);
+  }
+}
+
+@utility link-action {
+  overflow-wrap: break-word;
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.375rem;
+  font-weight: 600;
+  color: var(--color-action);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+  cursor: pointer;
+  &:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
+/* Opening composition. --e runs 0 to 1 with scroll; see hero-motion.ts. */
+.hero-object {
+  position: absolute;
+  transform: translate(calc(var(--e, 0) * var(--dx)), calc(var(--e, 0) * var(--dy)))
+    rotate(calc(var(--r0) + var(--e, 0) * var(--dr)));
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .hero-object {
+    transform: rotate(var(--r0));
+    will-change: auto;
+  }
+}
+
+@media print {
+  [data-print="hide"] {
+    display: none !important;
+  }
+  body,
+  html {
+    background: #fff;
+    padding: 0 !important;
+  }
+}
