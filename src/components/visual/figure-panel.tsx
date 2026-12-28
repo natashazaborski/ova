@@ -34,7 +34,7 @@ export function ViewSwitch({ views, view, onChange }: { views: [string, string][
 }
 
 /** The figure with its view switch, caption and reset. Used beside the text and inline. */
-export function FigurePanel({ inline = false }: { inline?: boolean }) {
+export function FigurePanel({ inline = false, switcher = false }: { inline?: boolean; switcher?: boolean }) {
   const { title, isDraft, can3d, targets, state, dispatch } = useVisual();
   const visual = VISUALS[state.methodId];
   const solid = can3d && state.mode === "3d";
@@ -66,12 +66,12 @@ export function FigurePanel({ inline = false }: { inline?: boolean }) {
 
   return (
     <div className="flex w-full flex-col items-center">
-      <div className={inline ? "w-full max-w-[30rem]" : "w-[min(100%,calc(100dvh-24.5rem))] min-w-[17rem]"}>
+      <div className={inline ? "w-full max-w-[30rem]" : "w-[min(100%,calc(100dvh-28rem))] min-w-[17rem]"}>
         {solid ? <ModelViewer state={state} dispatch={dispatch} title={title} memoryKey={state.methodId} drawing={drawing} /> : drawing}
       </div>
       <div className="mt-2 flex min-h-[50px] flex-wrap items-center justify-center gap-x-3 gap-y-2">
         <ViewSwitch views={Object.entries(visual.views)} view={state.view} onChange={(view) => dispatch({ type: "view", view: view as ViewId })} />
-        {can3d && <ModeSwitch state={state} dispatch={dispatch} />}
+        {switcher && can3d && <ModeSwitch state={state} dispatch={dispatch} />}
         {(chosen || solid) && (
           <button type="button" onClick={() => dispatch({ type: "reset" })} className="link-action text-[0.9375rem]">
             {solid ? "Reset view" : "Reset"}

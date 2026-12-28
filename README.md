@@ -2,7 +2,7 @@
 
 Interactive birth control education for patients and clinicians.
 
-**Status:** local prototype, milestone 3. All educational content is an unreviewed draft and is visible only in local development.
+**Status:** local prototype, milestone 4. All educational content is an unreviewed draft and is visible only in local development.
 
 ## Run it locally
 
@@ -42,6 +42,9 @@ To see the guides, place the draft at `content/drafts/Ova-Content-Draft.json`. G
 | `src/lib/visual/` | Scene registry and visual state, shared by 2D and 3D. No rendering |
 | `src/lib/viewer/` | 3D scene manifest, action vocabulary and label layout. No Three.js |
 | `src/components/viewer/` | The 3D viewer. Three.js is loaded only when someone opens it |
+| `src/lib/explainer/` | Animation registry, the clock, typed actions and caption checks |
+| `src/components/explainer/` | The player and the animated scenes |
+| `content/explainers.md` | Animation coverage, conflicts and clinical review notes |
 | `scripts/models/` | Generator for the 3D teaching models |
 | `content/models.md` | Model provenance and clinical review notes |
 | `src/fonts/` | Local fonts with their licences (SIL OFL) |
@@ -74,6 +77,15 @@ The 3D view is offered for the two IUDs and on the Anatomy page. It uses the sam
 - `ViewerAction` in `src/lib/viewer/actions.ts` is the vocabulary for outside callers such as Ask Ova.
 - Models are unreviewed, so `/draft-models/` answers only in local development.
 
+## The animated explainers
+
+Every guide has a short animation, and the Anatomy page has an example cycle. Each scene is a function of one clock, so the same moment always gives the same picture.
+
+- To preview captions, keep `content/drafts/Ova-Explainer-Captions.json` beside the draft guides. Without it, guides show the still diagrams.
+- Animations open paused. They pause off screen, in a hidden tab, and when a method, version or view changes.
+- `ExplainerAction` in `src/lib/explainer/actions.ts` is the vocabulary for outside callers.
+- Playback is slower under `npm run dev` than in a production build.
+
 ## Next milestone
 
-Phase 04 can animate these scenes: `general-anatomy`, `uterus-copper` and `uterus-hormonal`. Groq answers, voice, accounts and analytics come later.
+Phase 05 can connect Ask Ova to the actions in `src/lib/explainer/actions.ts`, `src/lib/viewer/actions.ts` and `src/lib/visual/state.ts`. Groq answers, voice, accounts and analytics are not built yet.

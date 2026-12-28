@@ -125,7 +125,7 @@ test("a wheel over an untouched model scrolls the page", async ({ page, isMobile
 test("touch is handed over only on request", async ({ page, isMobile }) => {
   test.skip(!isMobile, "touch only");
   await page.goto("/birth-controls/copper-iud");
-  await page.getByRole("button", { name: "View in 3D" }).first().tap();
+  await page.getByRole("button", { name: "3D model" }).tap();
   await ready(page);
   const action = () => page.locator("canvas").evaluate((el) => getComputedStyle(el).touchAction);
   expect(await action()).toContain("pan-y");
@@ -138,7 +138,7 @@ test("touch is handed over only on request", async ({ page, isMobile }) => {
     const size = await button.boundingBox();
     if (size) expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(44);
   }
-  await page.getByRole("button", { name: "Return to reading" }).tap();
+  await page.getByRole("button", { name: "Animation", exact: true }).tap();
   await expect.poll(() => canvases(page)).toBe(0);
 });
 
@@ -146,7 +146,7 @@ test("works by keyboard alone with reduced motion", async ({ page, isMobile }) =
   test.skip(isMobile, "keyboard");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/birth-controls/hormonal-iud");
-  await page.getByRole("button", { name: "View in 3D" }).focus();
+  await page.getByRole("button", { name: "3D model" }).focus();
   await page.keyboard.press("Enter");
   await ready(page);
   await viewer(page).getByRole("button", { name: "Parts" }).focus();
@@ -201,7 +201,7 @@ test("a failed download shows the drawing, and trying again recovers", async ({ 
 
 test("a lost graphics context falls back and recovers", async ({ page }) => {
   await page.goto("/birth-controls/copper-iud");
-  await page.getByRole("button", { name: "View in 3D" }).first().click();
+  await page.getByRole("button", { name: "3D model" }).click();
   await ready(page);
   await page.locator("canvas").evaluate((el: HTMLCanvasElement) => el.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext());
   await expect(viewer(page).getByRole("alert")).toBeVisible();

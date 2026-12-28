@@ -8,16 +8,17 @@ import { GuideBar, GuideBarFromUrl } from "@/components/guide-bar";
 import { Icon } from "@/components/icons";
 import { MeasureList } from "@/components/measure-list";
 import { Conditions, Deeper, Inline, RichText, WarningList } from "@/components/rich-text";
-import { GuideStage } from "@/components/visual/guide-stage";
+import { GuideStage, NarrowFigure, PlayExplanation } from "@/components/visual/guide-figure";
 import { Narrative } from "@/components/visual/narrative";
-import { ShowModel, ShowTargets } from "@/components/visual/show-target";
+import { ShowTargets } from "@/components/visual/show-target";
 import { VisualProvider } from "@/components/visual/visual-context";
 import { getAnnualMeasures } from "@/lib/content/comparison";
 import { compareHref, isMethodId, METHOD_IDS, type MethodId } from "@/lib/content/ids";
-import { getLibrary } from "@/lib/content/library";
+import { getExplainerCaptions, getLibrary } from "@/lib/content/library";
 import { resolveTargets } from "@/lib/content/passages";
 import { getMethod, getSharedGuidance, getTermsUsedBy, type SharedKey } from "@/lib/content/selectors";
 import { stripBullet } from "@/lib/content/text";
+import { resolveExplainersFor } from "@/lib/explainer/captions";
 
 // Every guide is prerendered, so there is no slow data to stream around.
 export const instant = false;
@@ -85,7 +86,7 @@ export default async function MethodPage({ params }: PageProps<"/birth-controls/
   );
 
   return (
-    <VisualProvider methodId={id} title={title} targets={resolveTargets(method)} isDraft={stage === "draft"}>
+    <VisualProvider methodId={id} title={title} targets={resolveTargets(method)} explainers={resolveExplainersFor(id, getExplainerCaptions(), library)} isDraft={stage === "draft"}>
       <Suspense fallback={<GuideBar sections={sections} />}>
         <GuideBarFromUrl sections={sections} />
       </Suspense>
@@ -117,15 +118,16 @@ export default async function MethodPage({ params }: PageProps<"/birth-controls/
                 <Link href={compareHref(id, neighbour?.id)} className="btn btn-primary">
                   {neighbour ? `Compare with ${neighbour.displayDraft.title}` : "Compare with another method"}
                 </Link>
+                <PlayExplanation />
                 <a href={`#${at("help")}`} className="link-action text-warning">
                   <Icon name="alert" /> When to get help
                 </a>
               </div>
-              <ShowModel />
             </header>
 
             <div className="mt-16 space-y-20 lg:mt-10 lg:space-y-28">
               <Section id={at("how")} title="How it works">
+                <NarrowFigure />
                 {narrative("How it works", "text-[1.1875rem] leading-[1.65]")}
                 <ShowTargets section="how" />
                 <Deeper>{narrative("What happens in your body")}</Deeper>
@@ -136,6 +138,9 @@ export default async function MethodPage({ params }: PageProps<"/birth-controls/
                 <h3 className="mt-7 mb-2 text-lg font-semibold">Why side effects happen</h3>
                 {narrative("Why side effects happen", "text-[1.1875rem] leading-[1.65]")}
                 <ShowTargets section="cycle" />
+                <Link href="/anatomy#cycle" className="link-action mt-4">
+                  Watch an example cycle
+                </Link>
                 <Deeper>{narrative("Effect on your cycle")}</Deeper>
               </Section>
 

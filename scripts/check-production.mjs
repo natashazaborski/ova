@@ -23,6 +23,10 @@ const phrases = new Set();
     }
   } else if (value && typeof value === "object") Object.values(value).forEach(collect);
 })(JSON.parse(readFileSync(DRAFT, "utf8")));
+const CAPTIONS = "content/drafts/Ova-Explainer-Captions.json";
+if (existsSync(CAPTIONS)) for (const entry of Object.values(JSON.parse(readFileSync(CAPTIONS, "utf8")).entries)) [entry.description, ...Object.values(entry.steps).map((s) => s.caption), ...Object.values(entry.steps).map((s) => s.name).filter((n) => n.length > 15)].forEach((text) => phrases.add(text.split(/["'’]/)[0].trim()));
+// Labels that exist only in the unreviewed drawings.
+for (const label of ["Stored in the muscle", "Sperm held back", "Fluid stays inside", "Implant under the skin", "Egg stays in the ovary"]) phrases.add(label);
 
 const list = [...phrases];
 const leaks = [];

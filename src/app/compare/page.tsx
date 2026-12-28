@@ -6,11 +6,12 @@ import { ComparisonView } from "@/components/comparison-view";
 import { DraftBadge, Unpublished } from "@/components/content-status";
 import { buildComparison } from "@/lib/content/comparison";
 import type { MethodId } from "@/lib/content/ids";
-import { getLibrary, type LoadedLibrary } from "@/lib/content/library";
+import { getExplainerCaptions, getLibrary, type LoadedLibrary } from "@/lib/content/library";
 import { resolvePair } from "@/lib/content/pair";
 import { resolveTargets } from "@/lib/content/passages";
 import { getCatalogue, getMethod, toCard } from "@/lib/content/selectors";
 import type { Library } from "@/lib/content/schema";
+import { resolveExplainersFor } from "@/lib/explainer/captions";
 
 export const metadata: Metadata = { title: "Compare" };
 
@@ -33,6 +34,7 @@ function toSide(library: Library, id: MethodId): CompareSide {
     pros: method.displayDraft.pros,
     cons: method.displayDraft.cons,
     targets: resolveTargets(method),
+    explainers: resolveExplainersFor(id, getExplainerCaptions(), library),
     cycle: method.simple.sections["Effect on your cycle"],
     deviceScience: method.inDepth.sections["What happens in your body"],
     cycleDetail: method.inDepth.sections["Effect on your cycle"],
@@ -58,6 +60,8 @@ async function CompareContent({ loaded, searchParams }: { loaded: LoadedLibrary;
         topic={one(query.topic)}
         show={one(query.show)}
         mode={one(query.mode)}
+        who={one(query.who)}
+        how={one(query.how)}
         row={one(query.row)}
       />
     );

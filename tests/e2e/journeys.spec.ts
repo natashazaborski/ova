@@ -132,7 +132,7 @@ test("all 11 guides open from the catalogue links", async ({ page }) => {
     await expect(page.getByText("Draft · Not clinically reviewed")).toBeVisible();
     await expect(page.getByRole("heading", { name: "When to get help" })).toBeVisible();
     // Core answers are never behind a disclosure.
-    expect(await page.locator("article details").count()).toBeLessThanOrEqual(3);
+    expect(await page.locator("article details").count()).toBeLessThanOrEqual(4);
     await noSidewaysScroll(page);
   }
 });

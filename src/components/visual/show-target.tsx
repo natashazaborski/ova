@@ -23,29 +23,19 @@ export function ShowTargets({ section }: { section: SectionId }) {
   );
 }
 
-/** On small screens the 3D view opens from the first screen of a guide. */
-export function ShowModel() {
-  const { can3d } = useVisual();
-  const wide = useWide();
-  if (!can3d || wide) return null;
-  return (
-    <div className="mt-5 lg:hidden">
-      <ShowTarget id="model" action="View in 3D" send={{ type: "mode", mode: "3d" }} />
-    </div>
-  );
-}
-
 function ShowTarget({ id, action, send }: { id: string; action: string; send: VisualAction }) {
-  const { title, state, dispatch, openAt, setOpenAt } = useVisual();
+  const { title, state, dispatch, openAt, setOpenAt, player, figure: showing, setFigure } = useVisual();
   const wide = useWide();
   const trigger = useRef<HTMLButtonElement>(null);
   const figure = useRef<HTMLElement>(null);
   const readingPosition = useRef(0);
   const figureId = useId();
   const open = !wide && openAt === id;
-  const on = state.targetId === id && (wide || open);
+  const on = state.targetId === id && (wide ? showing === "still" : open);
 
   const show = () => {
+    player?.clock.pause();
+    setFigure("still");
     dispatch(send);
     if (wide) return;
     readingPosition.current = window.scrollY;
@@ -57,6 +47,7 @@ function ShowTarget({ id, action, send }: { id: string; action: string; send: Vi
     flushSync(() => {
       setOpenAt(null);
       dispatch({ type: "reset" });
+      if (!wide) setFigure("motion");
     });
     trigger.current?.focus({ preventScroll: true });
     if (!wide) window.scrollTo({ top: readingPosition.current, behavior: "instant" });
@@ -84,7 +75,7 @@ function ShowTarget({ id, action, send }: { id: string; action: string; send: Vi
           onKeyDown={(e) => e.key === "Escape" && close()}
           className="-mx-[16px] w-[calc(100%+32px)] bg-stage px-[16px] pt-2 pb-5 outline-none md:mx-0 md:w-full"
         >
-          <FigurePanel inline />
+          <FigurePanel inline switcher />
           <div className="mt-2 text-center">
             <button type="button" onClick={close} className="btn btn-primary">
               <Icon name="back" /> Return to reading

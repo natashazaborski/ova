@@ -4,6 +4,8 @@ import type { TargetId, ViewId } from "@/lib/visual/registry";
 export type CameraCommand = "left" | "right" | "up" | "down" | "in" | "out";
 export type ViewerCommands = {
   run: (command: CameraCommand) => void;
+  /** Draws one more frame, which also places the labels. */
+  refresh: () => void;
   /** Read-only facts for tests. */
   inspect: () => { pose: number[]; meshes: string[] };
 };

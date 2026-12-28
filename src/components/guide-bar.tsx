@@ -16,7 +16,7 @@ function useComparisonHref() {
   const params = useSearchParams();
   const { a, b } = resolvePair(params.get("a"), params.get("b"));
   if (!a || !b) return null;
-  const extra = ["topic", "show", "mode", "row"]
+  const extra = ["topic", "show", "mode", "who", "how", "row"]
     .map((key) => [key, params.get(key)] as const)
     .filter(([, value]) => value && SAFE.test(value))
     .map(([key, value]) => `&${key}=${value}`);

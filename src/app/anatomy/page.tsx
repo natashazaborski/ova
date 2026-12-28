@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { DraftBadge, Unpublished } from "@/components/content-status";
-import { CycleTimeline } from "@/components/cycle-timeline";
+import { CycleExplainer } from "@/components/explainer/cycle-explainer";
 import { GlossaryList } from "@/components/glossary-list";
 import { Deeper, RichText } from "@/components/rich-text";
 import { AnatomyExplorer } from "@/components/visual/anatomy-explorer";
-import { getLibrary } from "@/lib/content/library";
+import { getExplainerCaptions, getLibrary } from "@/lib/content/library";
 import { getMethod, getTerm } from "@/lib/content/selectors";
+import { resolveExplainersFor } from "@/lib/explainer/captions";
 
 export const metadata: Metadata = { title: "Anatomy" };
 
@@ -56,15 +57,10 @@ export default function AnatomyPage() {
         <h2 id="cycle-title" className="title-section">
           {simple.heading}
         </h2>
-        <div className="mt-4 grid items-start gap-x-14 gap-y-8 lg:grid-cols-2">
+        <div className="mt-4 grid items-start gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
           <div>
             <RichText markdown={opening} className="mb-6 text-lg" />
-            <figure>
-              <CycleTimeline />
-              <figcaption className="mt-3 text-[0.9375rem] text-ink-soft">
-                Days in a 28-day example. The numbers match the stages in the text. This is not a prediction of your own cycle.
-              </figcaption>
-            </figure>
+<CycleExplainer explainers={resolveExplainersFor("cycle", getExplainerCaptions(), library)} isDraft={stage === "draft"} />
           </div>
           <div>
             <RichText markdown={rest.join("\n\n")} />

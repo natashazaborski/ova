@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { compareHref } from "@/lib/content/ids";
+import type { ExplainerContent } from "@/lib/explainer/captions";
 import type { ResolvedTarget } from "@/lib/content/passages";
 import type { MethodCard } from "@/lib/content/selectors";
 import { stripBullet } from "@/lib/content/text";
@@ -11,6 +12,7 @@ import { findExtra, VISUALS, type TopicId } from "@/lib/visual/registry";
 import { initialComparison, visualReducer } from "@/lib/visual/state";
 import { MethodArt } from "./art/method-art";
 import { CompareMemory, GuideLink } from "./compare-memory";
+import { CompareExplainer, type ExplainerPlace } from "./explainer/compare-explainer";
 import { Icon } from "./icons";
 import { Deeper, Inline, RichText } from "./rich-text";
 import { ModelViewer, ModeSwitch } from "./viewer/model-viewer";
@@ -27,6 +29,7 @@ export type CompareSide = {
   cycleDetail: string;
   /** The scientific level for each topic. */
   deviceScience: string;
+  explainers: ExplainerContent[];
 };
 
 type Props = {
@@ -36,6 +39,8 @@ type Props = {
   topic?: string;
   show?: string;
   mode?: string;
+  who?: string;
+  how?: string;
   row?: string;
   badge: ReactNode;
   notice: ReactNode;
@@ -52,7 +57,7 @@ const TOPICS: [TopicId, string][] = [
   ["cycle", "Cycle changes"],
 ];
 
-export function CompareExperience({ a, b, isDraft, topic, show, mode, row, badge, notice, rowSections, children }: Props) {
+export function CompareExperience({ a, b, isDraft, topic, show, mode, who, how, row, badge, notice, rowSections, children }: Props) {
   const sides = [a, b];
   const pair = `${a.card.id}+${b.card.id}`;
   const [state, dispatch] = useReducer(visualReducer, null, () => initialComparison(a.card.id, b.card.id, topic, show, isDraft ? mode : undefined));
@@ -60,8 +65,16 @@ export function CompareExperience({ a, b, isDraft, topic, show, mode, row, badge
   const root = useRef<HTMLDivElement>(null);
   const touched = useRef(false);
 
+  // The explainer keeps its own place, so a guide visit can return to it.
+  const [watched, setWatched] = useState<ExplainerPlace | null>(null);
+  const onPlace = useCallback((next: ExplainerPlace) => {
+    touched.current = true;
+    setWatched((now) => (now?.who === next.who && now.how === next.how ? now : next));
+  }, []);
+  const mechanisms = useMemo(() => [a, b].map(({ card, explainers }) => ({ card, explainers })) as [Pick<CompareSide, "card" | "explainers">, Pick<CompareSide, "card" | "explainers">], [a, b]);
+
   const topicParam = state.topic ?? "none";
-  const place = `&topic=${topicParam}&show=${state.methodId}${state.mode === "3d" ? "&mode=3d" : ""}`;
+  const place = `&topic=${topicParam}&show=${state.methodId}${state.mode === "3d" ? "&mode=3d" : ""}${watched ? `&who=${watched.who}&how=${watched.how}` : ""}`;
 
   // The URL holds the whole view, so Back, reload and sharing all return to it.
   useEffect(() => {
@@ -95,7 +108,7 @@ export function CompareExperience({ a, b, isDraft, topic, show, mode, row, badge
     };
   }, []);
 
-  const section = currentRow === "difference" ? (state.sectionId ?? "how") : (rowSections[currentRow] ?? "overview");
+  const section = currentRow === "mechanism" ? "how" : currentRow === "difference" ? (state.sectionId ?? "how") : (rowSections[currentRow] ?? "overview");
   const shown = a.card.id === state.methodId ? a : b;
   const visual = VISUALS[state.methodId];
   const target = shown.targets.find((t) => t.id === state.targetId) ?? null;
@@ -171,7 +184,16 @@ export function CompareExperience({ a, b, isDraft, topic, show, mode, row, badge
 
         {notice}
 
-        <section data-row="difference" aria-labelledby={`${pair}-difference`} className="mt-6 bg-stage md:mt-10">
+        {a.explainers.length > 0 && b.explainers.length > 0 && (
+          <section data-row="mechanism" aria-labelledby={`${pair}-mechanism`} className="py-8 md:py-12">
+            <h2 id={`${pair}-mechanism`} data-return-key="mechanism" tabIndex={-1} className="title-display wrap mb-4 outline-none md:mb-5">
+              Compare how they work
+            </h2>
+            <CompareExplainer sides={mechanisms} isDraft={isDraft} start={{ who, how }} onPlace={onPlace} />
+          </section>
+        )}
+
+        <section data-row="difference" aria-labelledby={`${pair}-difference`} className="mt-2 bg-stage">
           <div className="mx-auto grid max-w-[1360px] items-center gap-x-10 px-[16px] py-7 md:px-[24px] lg:min-h-[calc(100dvh-var(--header-height)-49px)] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:py-8">
             <div className="flex flex-col lg:pl-[clamp(0px,3vw,56px)]">
               <h2 id={`${pair}-difference`} data-return-key="difference" tabIndex={-1} className="title-display outline-none">

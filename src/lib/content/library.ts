@@ -2,6 +2,7 @@ import "server-only";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { cache } from "react";
+import { captionsSchema, type Captions } from "../explainer/captions";
 import { ContentError, parseLibrary, releaseBlockers, type Library } from "./schema";
 
 export type LoadedLibrary = { stage: "draft" | "reviewed"; library: Library };
@@ -32,4 +33,16 @@ export const getLibrary = cache((): LoadedLibrary | null => {
     }
   }
   return readReviewed();
+});
+
+/**
+ * Draft captions for the animations. Development only, like the draft
+ * guides. The animations stay off the public site until both are reviewed.
+ */
+export const getExplainerCaptions = cache((): Captions | null => {
+  if (process.env.NODE_ENV === "development") {
+    const file = path.join(process.cwd(), "content", "drafts", "Ova-Explainer-Captions.json");
+    if (existsSync(file)) return captionsSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+  }
+  return null;
 });

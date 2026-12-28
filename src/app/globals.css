@@ -242,6 +242,52 @@ details[open] > summary .turn {
   }
 }
 
+/* Explainers. Labels sit over the drawing as real text, so they stay sharp. */
+.scene-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 92%);
+  padding: 0.28em 0.75em;
+  font-size: clamp(0.8125rem, 2.1cqw + 0.35rem, 1rem);
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--color-primary);
+  white-space: nowrap;
+}
+.play-cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: end center;
+  padding-bottom: 5%;
+  cursor: pointer;
+}
+.scrubber {
+  appearance: none;
+  height: 100%;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.scrubber::-webkit-slider-thumb {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--color-primary);
+  box-shadow: 0 1px 5px rgb(53 39 62 / 35%);
+}
+.scrubber::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--color-primary);
+  box-shadow: 0 1px 5px rgb(53 39 62 / 35%);
+}
+
 /* Catalogue objects lift slightly off their shadow. */
 .art-object,
 .art-shadow {

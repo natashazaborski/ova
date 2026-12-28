@@ -9,7 +9,7 @@ import { Conditions, RichText, WarningList } from "./rich-text";
 /** Shown beside the objects or on the stage, so not repeated in the rows. */
 const SHOWN_ABOVE = new Set(["benefits", "trade-offs"]);
 
-export function ComparisonView({ comparison, sides, isDraft, badge, ...place }: { comparison: Comparison; sides: [CompareSide, CompareSide]; isDraft: boolean; badge: ReactNode; topic?: string; show?: string; mode?: string; row?: string }) {
+export function ComparisonView({ comparison, sides, isDraft, badge, ...place }: { comparison: Comparison; sides: [CompareSide, CompareSide]; isDraft: boolean; badge: ReactNode; topic?: string; show?: string; mode?: string; who?: string; how?: string; row?: string }) {
   const { a, b, eventOnly } = comparison;
   const rows = comparison.rows.filter((r) => !SHOWN_ABOVE.has(r.id));
   const pair = `${a.id}-${b.id}`;

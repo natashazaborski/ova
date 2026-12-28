@@ -2,7 +2,7 @@
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
-import { NeutralToneMapping, type PerspectiveCamera, PMREMGenerator, Raycaster, Vector2, Vector3 } from "three";
+import { NeutralToneMapping, type PerspectiveCamera, PMREMGenerator, Raycaster, Vector2, Vector3, type WebGLRenderer } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createLatest } from "@/lib/viewer/latest";
 import { ANGLED, filesFor, findPart, SCENES, type ModelFile, type Sketch3dSubject } from "@/lib/viewer/manifest";
@@ -46,6 +46,24 @@ export default function Scene(props: SceneProps) {
       <Content {...props} />
     </Canvas>
   );
+}
+
+/**
+ * Calls back once the graphics chip has finished the frames sent so far. The
+ * first ones include building the materials, which can take a while.
+ */
+function whenPainted(renderer: WebGLRenderer, done: () => void) {
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!sync) return done();
+  gl.flush();
+  const check = () => {
+    if (gl.isContextLost()) return;
+    if (gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) return void setTimeout(check, 30);
+    gl.deleteSync(sync);
+    done();
+  };
+  setTimeout(check, 0);
 }
 
 /** Broad, soft studio light. The room is generated, so nothing is downloaded. */
@@ -95,7 +113,7 @@ function Content(props: SceneProps) {
     scene.add(model.group);
     layer.current = model;
     rig.current = cameraRig;
-    onCommands({ run: (command) => cameraRig.run(command), inspect: () => ({ pose: cameraRig.pose, meshes: model.visibleNames }) });
+    onCommands({ run: (command) => cameraRig.run(command), refresh: () => invalidate(), inspect: () => ({ pose: cameraRig.pose, meshes: model.visibleNames }) });
 
     const stop = new AbortController();
     const on = <K extends keyof HTMLElementEventMap>(type: K, handler: (event: HTMLElementEventMap[K]) => void) => canvas.addEventListener(type, handler, { signal: stop.signal });
@@ -158,6 +176,8 @@ function Content(props: SceneProps) {
   const wanted = filesFor(subject, view).join();
   const held = useRef(new Set<ModelFile>());
   const queue = useRef(createLatest());
+  // Ready means drawn, not downloaded, so the drawing never leaves a gap.
+  const framesUntilReady = useRef(0);
   useEffect(() => {
     const files = wanted.split(",") as ModelFile[];
     const { current: mine } = held;
@@ -175,7 +195,7 @@ function Content(props: SceneProps) {
         ),
       (models) => {
         for (const [file, meshes] of models) layer.current?.add(file, meshes);
-        latestProps.current.onReady();
+        framesUntilReady.current = 3;
         get().invalidate();
       },
       () => latestProps.current.onFail("model did not load"),
@@ -195,9 +215,14 @@ function Content(props: SceneProps) {
     get().invalidate();
   }, [subject, view, targetId, thinLining, labelKey, calm, get]);
 
-  useFrame(({ camera, size, invalidate }, delta) => {
+  useFrame(({ gl, camera, size, invalidate }, delta) => {
     rig.current?.frame(delta);
     if (layer.current?.frame(delta, calm)) invalidate();
+    if (framesUntilReady.current > 0) {
+      framesUntilReady.current -= 1;
+      if (framesUntilReady.current === 0) whenPainted(gl, () => latestProps.current.onReady());
+      else invalidate();
+    }
     const point = new Vector3();
     latestProps.current.onLabels(
       latestProps.current.labelIds.flatMap((id) => {

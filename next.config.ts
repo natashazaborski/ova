@@ -8,6 +8,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
+    // Unreviewed animations stay out of every production build.
+    resolveAlias: process.env.NODE_ENV === "production" ? { "@/components/explainer/scenes": "./src/components/explainer/no-scenes.ts" } : {},
     // Older copies of this app sit in the parent folders. Look no higher.
     root: process.cwd(),
     rules: {

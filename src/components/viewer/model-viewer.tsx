@@ -83,6 +83,11 @@ export function ModelViewer({ state, dispatch, title, memoryKey, drawing }: { st
     };
   }, [attempt]);
 
+  // Labels appear with the model, so they need one frame to find their place.
+  useEffect(() => {
+    if (status === "ready") commands.current?.refresh();
+  }, [status]);
+
   const parts = partsInView(state);
   const chosen = parts.find((p) => p.id === targetId);
   const visual = VISUALS[subject];
@@ -148,7 +153,7 @@ export function ModelViewer({ state, dispatch, title, memoryKey, drawing }: { st
     >
       {!ready && <div className="absolute inset-0">{drawing}</div>}
       {live && (
-        <div className={`stage-scene absolute inset-0 transition-opacity duration-300 ${ready ? "opacity-100" : "pointer-events-none opacity-0"}`}>
+        <div className={`stage-scene absolute inset-0 ${ready ? "opacity-100" : "pointer-events-none opacity-0"}`}>
           <Guard key={attempt} onFail={onFail}>
             <Scene
               subject={subject}
