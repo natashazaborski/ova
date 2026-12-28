@@ -4,17 +4,19 @@ import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { MethodArt } from "@/components/art/method-art";
 import { DraftBadge, Unpublished } from "@/components/content-status";
-import { GlossaryList } from "@/components/glossary-list";
+import { GuideBar, GuideBarFromUrl } from "@/components/guide-bar";
 import { Icon } from "@/components/icons";
 import { MeasureList } from "@/components/measure-list";
-import { hasFigure, MethodFigure } from "@/components/method-figure";
-import { ReturnBar } from "@/components/return-bar";
 import { Conditions, Deeper, Inline, RichText, WarningList } from "@/components/rich-text";
-import { ShowFigure } from "@/components/show-figure";
+import { GuideStage } from "@/components/visual/guide-stage";
+import { Narrative } from "@/components/visual/narrative";
+import { ShowModel, ShowTargets } from "@/components/visual/show-target";
+import { VisualProvider } from "@/components/visual/visual-context";
 import { getAnnualMeasures } from "@/lib/content/comparison";
 import { compareHref, isMethodId, METHOD_IDS, type MethodId } from "@/lib/content/ids";
 import { getLibrary } from "@/lib/content/library";
-import { getMethod, getSharedGuidance, getStiNotes, getTermsUsedBy, type SharedKey } from "@/lib/content/selectors";
+import { resolveTargets } from "@/lib/content/passages";
+import { getMethod, getSharedGuidance, getTermsUsedBy, type SharedKey } from "@/lib/content/selectors";
 import { stripBullet } from "@/lib/content/text";
 
 // Every guide is prerendered, so there is no slow data to stream around.
@@ -66,157 +68,139 @@ export default async function MethodPage({ params }: PageProps<"/birth-controls/
   const neighbour = NEIGHBOUR[id] ? getMethod(library, NEIGHBOUR[id]) : null;
   const terms = getTermsUsedBy(library, method);
   const at = (section: string) => `${id}-${section}`;
-
-  const contents = [
-    ["cycle", "What might change?"],
-    ["how", "How it works"],
-    ["help", "When to get help"],
-    ["know", "Good to know"],
-    ["check", "Who should check first"],
-    ["numbers", "The numbers"],
-    ["sources", "Sources"],
-  ] as const;
+  const sections = (
+    [
+      ["overview", "Overview"],
+      ["how", "How it works"],
+      ["cycle", "Changes to your cycle"],
+      ["help", "When to get help"],
+      ["know", "Good to know"],
+      ["check", "Who should check first"],
+      ["numbers", "The numbers"],
+      ["sources", "Sources"],
+    ] as const
+  ).map(([section, label]) => ({ id: at(section), label }));
+  const narrative = (source: keyof typeof inDepth.sections, className?: string) => (
+    <Narrative methodId={id} source={source} markdown={inDepth.sections[source]} terms={terms} className={className} />
+  );
 
   return (
-    <>
-      <Suspense fallback={null}>
-        <ReturnBar />
+    <VisualProvider methodId={id} title={title} targets={resolveTargets(method)} isDraft={stage === "draft"}>
+      <Suspense fallback={<GuideBar sections={sections} />}>
+        <GuideBarFromUrl sections={sections} />
       </Suspense>
-      <article className="wrap pt-6 md:pt-10">
-        <DraftBadge stage={stage} />
+      <article className="lg:grid lg:grid-cols-[minmax(0,43fr)_minmax(0,57fr)]">
+        <GuideStage />
 
-        <div
-          id={at("overview")}
-          className="mt-4 grid grid-cols-[minmax(0,1fr)_min(7.5rem,32vw)] items-center gap-x-4 gap-y-5 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:grid-rows-[auto_1fr] md:items-start md:gap-x-12"
-        >
-          <div className="md:col-start-2">
-            <h1 className="title-display">{title}</h1>
-          </div>
-          <MethodArt id={id} className="aspect-[5/4] w-full rounded-control md:col-start-1 md:row-span-2 md:row-start-1 md:aspect-square md:rounded-card" />
-          <div className="col-span-2 md:col-span-1 md:col-start-2">
-            <p className="max-w-[38rem] text-lg md:text-xl md:leading-8">{summary}</p>
-
-            <div className="mt-6 grid gap-x-10 gap-y-6 sm:grid-cols-2">
-              <ShortList title="Potential benefits" items={pros} noun="benefits" />
-              <ShortList title="Trade-offs" items={cons} noun="trade-offs" />
-            </div>
-
-            <dl className="mt-6 grid gap-x-10 border-t border-rule sm:grid-cols-2">
-              <Fact term="Hormones">{hormoneFieldRaw}</Fact>
-              <Fact term="STI protection">{getStiNotes(method).join(". ") || "Not in this draft"}</Fact>
-            </dl>
-
-            <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2">
-              <Link href={compareHref(id, neighbour?.id)} className="btn btn-primary">
-                {neighbour ? `Compare with ${neighbour.displayDraft.title}` : "Compare with another method"}
-              </Link>
-              <Link href={`/appointment?method=${id}`} className="link-action">
-                Save questions for a visit
-              </Link>
-              <a href={`#${at("help")}`} className="link-action text-warning">
-                <Icon name="alert" /> When to get help
-              </a>
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-12 grid gap-x-12 md:mt-16 lg:grid-cols-[14rem_minmax(0,1fr)]">
-          <nav aria-label="In this guide" className="mb-10 self-start border-y border-rule py-3 lg:sticky lg:top-[calc(var(--header-height)+4.5rem)] lg:mb-0 lg:border-0 lg:py-0">
-            <p className="font-semibold text-primary">In this guide</p>
-            <ul className="mt-1 grid grid-cols-2 gap-x-4 lg:block">
-              {contents.map(([section, label]) => (
-                <li key={section}>
-                  <a href={`#${at(section)}`} className="inline-flex min-h-11 items-center leading-6 text-action hover:underline">
-                    {label}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
-
-          <div className="max-w-[42rem] space-y-14 md:space-y-16">
-            <Section id={at("cycle")} title="What might change?">
-              <h3 className="font-heading text-lg font-semibold">Effect on your cycle</h3>
-              <RichText markdown={simple.sections["Effect on your cycle"]} className="mt-2 text-lg" />
-              <Deeper>
-                <RichText markdown={inDepth.sections["Effect on your cycle"]} />
-              </Deeper>
-            </Section>
-
-            <Section id={at("how")} title="How it works">
-              <RichText markdown={inDepth.sections["How it works"]} />
-              {hasFigure(id) && (
-                <ShowFigure
-                  caption={`2D diagram, simplified and not to scale.${stage === "draft" ? " Not yet clinically reviewed." : ""}`}
-                >
-                  <MethodFigure library={library} method={method} />
-                </ShowFigure>
-              )}
-              <Deeper>
-                <DeeperPart title="What happens in your body" markdown={inDepth.sections["What happens in your body"]} />
-                <DeeperPart title="Why side effects happen" markdown={inDepth.sections["Why side effects happen"]} />
-              </Deeper>
-            </Section>
-
-            <section id={at("help")} aria-labelledby={at("help-title")} className="rounded-card border-l-4 border-warning bg-warning-soft p-5 md:p-7">
-              <h2 id={at("help-title")} className="title-section flex items-center gap-3 text-warning">
-                <Icon name="alert" className="size-7" />
-                When to get help
-              </h2>
-              <p className="mt-3">{getSharedGuidance(library, "emergency")}</p>
-            </section>
-
-            <Section id={at("know")} title="Good to know">
-              <WarningList markdown={simple.sections["Good to know (warnings)"]} />
-              <Deeper label="What “common” and “rare” mean">
-                <RichText markdown={getSharedGuidance(library, "frequency")} />
-              </Deeper>
-              {SHARED_FOR[id]?.map((key) => (
-                <p key={key} className="mt-5">
-                  {getSharedGuidance(library, key)}
-                </p>
-              ))}
-            </Section>
-
-            <Section id={at("check")} title="Who should check first">
-              <Conditions markdown={simple.sections["Who should check first"]} />
-            </Section>
-
-            <Section id={at("numbers")} title="The numbers">
-              <div className="mb-6 rounded-card bg-surface p-5 md:p-7">
-                <p className="font-semibold text-primary">Pregnancies with typical use</p>
-                {measures ? (
-                  <>
-                    <p className="text-[0.9375rem] text-ink-soft">Per 100 users, per year</p>
-                    <MeasureList measures={measures} />
-                  </>
-                ) : (
-                  <p className="mt-1">{method.displayDraft.annualTypicalUseRaw} with a yearly figure.</p>
-                )}
+        <div className="min-w-0 px-[16px] pb-8 md:px-[24px] lg:px-[clamp(40px,5vw,88px)]">
+          <div className="mx-auto max-w-[43rem] lg:mx-0">
+            <header id={at("overview")} className="pt-6 md:pt-10 lg:flex lg:min-h-[calc(100dvh-var(--header-height)-49px)] lg:flex-col lg:justify-center lg:py-8">
+              <div>
+                <DraftBadge stage={stage} />
               </div>
-              <RichText markdown={inDepth.sections["The numbers"]} />
-            </Section>
+              <div className="mt-3 flex items-center justify-between gap-3 lg:mt-5">
+                <h1 className="title-display min-w-0 lg:text-[min(4.75rem,14vw)]!">{title}</h1>
+                <MethodArt id={id} className="w-[min(8.5rem,34vw)] shrink-0 lg:hidden" />
+              </div>
+              <p className="mt-3 text-lg md:text-xl md:leading-8 lg:mt-5">{summary}</p>
 
-            {terms.length > 0 && (
-              <Section id={at("words")} title="Words in this guide">
-                <GlossaryList terms={terms} />
-              </Section>
-            )}
+              <div className="mt-6 grid gap-x-10 gap-y-6 sm:grid-cols-2 lg:mt-8">
+                <PointList title="Potential benefits" items={pros} />
+                <PointList title="Trade-offs" items={cons} />
+              </div>
 
-            <Section id={at("sources")} title="Sources">
-              <RichText markdown={inDepth.sections["Want to read more"]} className="text-base" />
-              <dl className="mt-6 grid gap-x-10 border-t border-rule sm:grid-cols-2">
-                <Fact term="Clinical reviewer">{method.reviewedBy ?? "Not yet reviewed"}</Fact>
-                <Fact term="Review date">{method.reviewedAt ?? "Not yet reviewed"}</Fact>
-              </dl>
-              <p className="mt-6 text-[0.9375rem] text-ink-soft">
-                {getSharedGuidance(library, "sti")} {getSharedGuidance(library, "disclaimer")}
+              <p className="mt-6 text-ink-soft lg:mt-8">
+                Hormones: <span className="font-medium text-ink">{hormoneFieldRaw}</span>
               </p>
-            </Section>
+
+              <div className="mt-6 flex flex-wrap items-center gap-x-7 gap-y-2 lg:mt-8">
+                <Link href={compareHref(id, neighbour?.id)} className="btn btn-primary">
+                  {neighbour ? `Compare with ${neighbour.displayDraft.title}` : "Compare with another method"}
+                </Link>
+                <a href={`#${at("help")}`} className="link-action text-warning">
+                  <Icon name="alert" /> When to get help
+                </a>
+              </div>
+              <ShowModel />
+            </header>
+
+            <div className="mt-16 space-y-20 lg:mt-10 lg:space-y-28">
+              <Section id={at("how")} title="How it works">
+                {narrative("How it works", "text-[1.1875rem] leading-[1.65]")}
+                <ShowTargets section="how" />
+                <Deeper>{narrative("What happens in your body")}</Deeper>
+              </Section>
+
+              <Section id={at("cycle")} title="Changes to your cycle">
+                <p className="font-display text-[min(2.25rem,9vw)] leading-[1.15] text-primary">{simple.sections["Effect on your cycle"]}</p>
+                <h3 className="mt-7 mb-2 text-lg font-semibold">Why side effects happen</h3>
+                {narrative("Why side effects happen", "text-[1.1875rem] leading-[1.65]")}
+                <ShowTargets section="cycle" />
+                <Deeper>{narrative("Effect on your cycle")}</Deeper>
+              </Section>
+
+              <section id={at("help")} aria-labelledby={at("help-title")} className="border-l-[3px] border-warning pl-5 md:pl-7">
+                <h2 id={at("help-title")} className="title-section flex items-center gap-3 text-warning">
+                  <Icon name="alert" className="size-7" />
+                  When to get help
+                </h2>
+                <p className="mt-3 text-[1.1875rem] leading-[1.6] font-medium">{getSharedGuidance(library, "emergency")}</p>
+              </section>
+
+              <Section id={at("know")} title="Good to know">
+                <WarningList markdown={simple.sections["Good to know (warnings)"]} />
+                {SHARED_FOR[id]?.map((key) => (
+                  <p key={key} className="mt-5">
+                    {getSharedGuidance(library, key)}
+                  </p>
+                ))}
+                <Deeper label="What “common” and “rare” mean">
+                  <RichText markdown={getSharedGuidance(library, "frequency")} />
+                </Deeper>
+              </Section>
+
+              <Section id={at("check")} title="Who should check first">
+                <Conditions markdown={simple.sections["Who should check first"]} />
+              </Section>
+
+              <Section id={at("numbers")} title="The numbers">
+                {measures ? (
+                  <div className="mb-8">
+                    <MeasureList measures={measures} />
+                    <p className="mt-2 font-semibold text-primary">Pregnancies with typical use</p>
+                    <p className="text-ink-soft">Per 100 users, per year</p>
+                  </div>
+                ) : (
+                  <p className="mb-6">Pregnancies with typical use: {method.displayDraft.annualTypicalUseRaw}</p>
+                )}
+                {narrative("The numbers")}
+                <ShowTargets section="numbers" />
+              </Section>
+
+              <Section id={at("sources")} title="Sources">
+                <RichText markdown={inDepth.sections["Want to read more"]} className="text-base" />
+                <p className="mt-6">
+                  Clinical reviewer: <span className="font-medium">{method.reviewedBy ?? "Not yet reviewed"}</span>
+                  <br />
+                  Review date: <span className="font-medium">{method.reviewedAt ?? "Not yet reviewed"}</span>
+                </p>
+                <p className="mt-4 text-[0.9375rem] text-ink-soft">
+                  {getSharedGuidance(library, "sti")} {getSharedGuidance(library, "disclaimer")}
+                </p>
+                <div className="mt-8 flex flex-wrap gap-x-7 gap-y-1">
+                  <Link href={`/appointment?method=${id}`} className="link-action">
+                    Save questions for a visit
+                  </Link>
+                  <Link href="/birth-controls" className="link-action">
+                    See all methods
+                  </Link>
+                </div>
+              </Section>
+            </div>
           </div>
         </div>
       </article>
-    </>
+    </VisualProvider>
   );
 }
 
@@ -231,47 +215,17 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
-function DeeperPart({ title, markdown }: { title: string; markdown: string }) {
+function PointList({ title, items }: { title: string; items: string[] }) {
   return (
     <div>
-      <h3 className="mb-2 font-semibold">{title}</h3>
-      <RichText markdown={markdown} />
-    </div>
-  );
-}
-
-function Fact({ term, children }: { term: string; children: ReactNode }) {
-  return (
-    <div className="border-b border-rule py-3">
-      <dt className="text-[0.9375rem] text-ink-soft">{term}</dt>
-      <dd className="font-medium">{children}</dd>
-    </div>
-  );
-}
-
-/** Two points up front, the rest in place. */
-function ShortList({ title, items, noun }: { title: string; items: string[]; noun: string }) {
-  const [first, more] = [items.slice(0, 2), items.slice(2)];
-  const point = (item: string) => (
-    <li key={item}>
-      <Inline text={stripBullet(item)} />
-    </li>
-  );
-  return (
-    <div>
-      <h2 className="font-heading text-lg font-semibold">{title}</h2>
-      <ul className="mt-2 list-disc space-y-1.5 pl-5 marker:text-action">{first.map(point)}</ul>
-      {more.length > 0 && (
-        <details className="flex flex-col">
-          <summary className="link-action">
-            <span className="when-closed">
-              See all {items.length} {noun}
-            </span>
-            <span className="when-open">Show fewer</span>
-          </summary>
-          <ul className="list-disc space-y-1.5 pl-5 marker:text-action">{more.map(point)}</ul>
-        </details>
-      )}
+      <h2 className="text-base font-semibold text-action">{title}</h2>
+      <ul className="mt-1.5 space-y-1.5">
+        {items.map((item) => (
+          <li key={item} className="leading-[1.45]">
+            <Inline text={stripBullet(item)} />
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

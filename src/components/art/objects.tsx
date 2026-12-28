@@ -1,92 +1,105 @@
-/**
- * Hand-drawn schematic objects, centred on 0,0. Shading is built from flat
- * shapes, not gradients, so there are no shared SVG IDs to collide when
- * several pages are kept in the DOM.
- */
-const C = {
-  white: "#FFFDF9",
-  porcelain: "#F3ECE5",
-  edge: "#B7A79E",
-  soft: "#DCD0C7",
-  plum: "#35273E",
-  copper: "#B87543",
-  copperLight: "#E3AC7C",
-  copperDark: "#8C5630",
-  rose: "#D8A7AD",
-  roseDeep: "#BE838C",
-  sage: "#A8BEB1",
-  sageDeep: "#7F9C8C",
-  teal: "#23685F",
-  string: "#74666F",
-};
+"use client";
+
+import type { MethodId } from "@/lib/content/ids";
+import { useLit } from "./lit";
+
+/** Schematic objects, centred on 0,0 and about 160 units across. */
+const EDGE = "#B5A396";
+const PLUM = "#35273E";
+const TEAL = "#23685F";
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
-export function IudObject({ kind, strings = true }: { kind: "copper" | "hormonal"; strings?: boolean }) {
-  const arms = "M-56-54C-34-65 34-65 56-54";
+type IudProps = {
+  kind: "copper" | "hormonal";
+  strings?: boolean;
+  /** Outlines the coil or reservoir. */
+  highlight?: boolean;
+};
+
+export function IudObject({ kind, strings = true, highlight = false }: IudProps) {
+  const { lit, defs } = useLit();
+  const arms = "M-56-54C-34-66 34-66 56-54";
   return (
     <g strokeLinecap="round" strokeLinejoin="round">
+      {defs}
       {strings && (
-        <g fill="none" stroke={C.string} strokeWidth="1.8">
-          <path d="M-1 63C-2 78-7 92-14 104" />
-          <path d="M1 63C2 78 6 93 10 106" />
+        <g fill="none" stroke="#6F6069" strokeWidth="1.3">
+          <path d="M-1 63C-2 78-6 92-12 105" />
+          <path d="M1 63C2 78 5 93 9 107" />
         </g>
       )}
-      <rect x="-5" y="-60" width="10" height="116" rx="5" fill={C.white} stroke={C.edge} strokeWidth="1.2" />
-      <path d="M2.4-48V52" stroke={C.soft} strokeWidth="2.4" />
-      <path d={arms} fill="none" stroke={C.edge} strokeWidth="14.4" />
-      <path d={arms} fill="none" stroke={C.soft} strokeWidth="12" />
-      <path d="M-56-55.4C-34-66.4 34-66.4 56-55.4" fill="none" stroke={C.white} strokeWidth="9.2" />
-      <circle cy="58" r="5" fill="none" stroke={C.edge} strokeWidth="3.4" />
+      <path d={arms} fill="none" stroke={EDGE} strokeWidth="12.6" />
+      <path d={arms} fill="none" stroke="#DDD0C6" strokeWidth="11.8" />
+      <path d="M-56-55C-34-67 34-67 56-55" fill="none" stroke="#F6F0EA" strokeWidth="9.4" />
+      <path d="M-55-57C-34-68.5 30-68.5 52-57.5" fill="none" stroke="#fff" strokeWidth="3.6" />
+      <path d="M-4.6-58H4.6V52A4.6 4.6 0 0 1-4.6 52Z" fill={lit("px")} stroke={EDGE} strokeWidth=".6" />
+      <circle cy="58" r="4.6" fill="none" stroke={EDGE} strokeWidth="3.4" />
+      <circle cy="58" r="4.6" fill="none" stroke="#F3EBE4" strokeWidth="2.2" />
       {kind === "copper" ? (
         <g>
-          <rect x="-8" y="-37" width="16" height="82" rx="3" fill={C.copperDark} />
-          {range(17).map((i) => (
-            <g key={i} transform={`translate(0 ${-36 + i * 4.8})`}>
-              <rect x="-9.5" width="19" height="3.9" rx="1.95" fill={C.copper} />
-              <rect x="-6" y=".7" width="7" height="1.3" rx=".65" fill={C.copperLight} />
-            </g>
+          <rect x="-7.5" y="-37" width="15" height="82" rx="2" fill="#6B3C1D" />
+          {range(24).map((i) => (
+            <rect key={i} x="-9" y={-37 + i * 3.4} width="18" height="3" rx="1.5" fill={lit("copper")} transform={`rotate(-2.5 0 ${-35 + i * 3.4})`} />
           ))}
         </g>
       ) : (
         <g>
-          <rect x="-11.5" y="-38" width="23" height="82" rx="6" fill={C.white} stroke={C.edge} strokeWidth="1.3" />
-          <path d="M7-31V37" stroke={C.soft} strokeWidth="5" />
-          <path d="M-6-30V36" stroke="#fff" strokeWidth="3" />
+          <rect x="-10.5" y="-38" width="21" height="83" rx="5" fill={lit("px")} stroke={EDGE} strokeWidth=".7" />
+          <path d="M-10-31H10M-10 38H10" stroke="#C9B8AC" strokeWidth=".6" />
+          <path d="M-4.2-26V33" stroke="#fff" strokeWidth="2.6" opacity=".9" />
         </g>
       )}
+      <rect
+        x="-14"
+        y="-42"
+        width="28"
+        height="91"
+        rx="9"
+        fill="none"
+        stroke={TEAL}
+        strokeWidth="1.8"
+        style={{ opacity: highlight ? 1 : 0, transition: "opacity 300ms" }}
+      />
     </g>
   );
 }
 
 export function RingObject() {
+  const { lit, defs } = useLit();
   return (
-    <g fill="none">
-      <ellipse rx="57" ry="53" stroke={C.edge} strokeWidth="15.5" />
-      <ellipse rx="57" ry="53" stroke={C.porcelain} strokeWidth="13.5" />
-      <ellipse rx="59" ry="55" stroke={C.white} strokeWidth="5" />
-      <path d="M-46 26A52 48 0 0 0 40 32" stroke={C.soft} strokeWidth="3" strokeLinecap="round" />
+    <g fill="none" strokeLinecap="round">
+      {defs}
+      <ellipse rx="60" ry="60" stroke={EDGE} strokeWidth="13.6" />
+      <ellipse rx="60" ry="60" stroke={lit("py")} strokeWidth="12.6" />
+      <circle r="63" stroke="#fff" strokeWidth="2.8" strokeDasharray="150 300" transform="rotate(168)" opacity=".95" />
+      <circle r="56.5" stroke="#fff" strokeWidth="2.4" strokeDasharray="105 300" transform="rotate(8)" opacity=".75" />
+      <circle r="56" stroke="#BCA99C" strokeWidth="1.6" strokeDasharray="120 300" transform="rotate(188)" opacity=".5" />
     </g>
   );
 }
 
 export function PillPackObject({ kind }: { kind: "combined" | "mini" }) {
+  const { lit, defs } = useLit();
   const combined = kind === "combined";
-  const pill = (row: number) => (combined ? (row < 3 ? C.rose : C.white) : C.sage);
-  const edge = (row: number) => (combined ? (row < 3 ? C.roseDeep : C.edge) : C.sageDeep);
+  const r = combined ? 10 : 24;
   return (
     <g>
-      <rect x="-74" y="-50" width="148" height="104" rx={combined ? 12 : 26} fill={C.soft} />
-      <rect x="-74" y="-54" width="148" height="104" rx={combined ? 12 : 26} fill={C.white} stroke={C.edge} strokeWidth="1.2" />
+      {defs}
+      <rect x="-78" y="-49" width="156" height="106" rx={r} fill="#CDBDB1" />
+      <rect x="-78" y="-53" width="156" height="106" rx={r} fill={lit("panel")} stroke={EDGE} strokeWidth=".6" />
+      <rect x="-72" y="-47" width="144" height="94" rx={r - 5} fill="none" stroke="#fff" strokeWidth="1.4" />
       {range(4).map((row) =>
         range(7).map((col) => (
-          <g key={`${row}-${col}`} transform={`translate(${-54 + col * 18} ${-34 + row * 21.5})`}>
-            <circle r="7.8" fill={C.porcelain} />
+          <g key={`${row}-${col}`} transform={`translate(${-55.5 + col * 18.5} ${-32 + row * 21.5})`}>
+            <circle r="8.2" fill="#D9CBC0" />
+            <circle r="7.9" cy=".7" fill="#F3EBE4" />
             {combined ? (
-              <circle r="5.6" fill={pill(row)} stroke={edge(row)} strokeWidth=".9" />
+              <circle r="5.9" fill={lit(row < 3 ? "rose" : "white")} />
             ) : (
-              <rect x="-6.4" y="-4.4" width="12.8" height="8.8" rx="4.4" fill={pill(row)} stroke={edge(row)} strokeWidth=".9" />
+              <rect x="-6.6" y="-4.6" width="13.2" height="9.2" rx="4.6" fill={lit("sage")} />
             )}
+            <path d="M-4.5-3.8A6 6 0 0 1-1-5.8" stroke="#fff" strokeWidth="1.3" fill="none" strokeLinecap="round" opacity=".85" />
           </g>
         )),
       )}
@@ -95,127 +108,141 @@ export function PillPackObject({ kind }: { kind: "combined" | "mini" }) {
 }
 
 function PatchObject() {
+  const { lit, defs } = useLit();
   return (
-    <g>
-      <path d="M-120 78C-92 30-88-16-104-100H40C74-60 92 6 92 100H-120Z" fill="#E6C2AC" />
-      <path d="M40-100C74-60 92 6 92 100" fill="none" stroke="#CFA48C" strokeWidth="2" />
-      <g transform="translate(-14 -6) rotate(-8)">
-        <rect x="-41" y="-38" width="82" height="82" rx="14" fill="#C99D85" />
-        <path d="M14-42H41V-15Z" fill="#E6C2AC" stroke="#E6C2AC" strokeWidth="2" />
-        <path d="M-27-42H14L41-15V27A14 14 0 0 1 27 41H-27A14 14 0 0 1-41 27V-28A14 14 0 0 1-27-42Z" fill="#F6E7DA" stroke={C.edge} strokeWidth="1.2" />
-        <path d="M14-42C13-29 20-16 41-15Z" fill={C.white} stroke={C.edge} strokeWidth="1.2" strokeLinejoin="round" />
-        <rect x="-29" y="-10" width="52" height="38" rx="8" fill="none" stroke={C.soft} strokeWidth="2" strokeDasharray="2 5" strokeLinecap="round" />
-      </g>
+    <g transform="rotate(-7)" strokeLinejoin="round">
+      {defs}
+      <path d="M-46-58H24L60-22V44A15 15 0 0 1 45 59H-46A15 15 0 0 1-61 44V-43A15 15 0 0 1-46-58Z" fill="#CBA58E" transform="translate(0 4)" />
+      <path d="M-46-58H24L60-22V44A15 15 0 0 1 45 59H-46A15 15 0 0 1-61 44V-43A15 15 0 0 1-46-58Z" fill={lit("skin")} />
+      <rect x="-42" y="-20" width="80" height="60" rx="9" fill="#F8E9DE" opacity=".55" />
+      <rect x="-42" y="-20" width="80" height="60" rx="9" fill="none" stroke="#fff" strokeWidth="1.3" opacity=".8" />
+      <path d="M24-58C21-40 32-20 60-22Z" fill="#B88F78" opacity=".45" transform="translate(-3 4)" />
+      <path d="M24-58C21-41 33-21 60-22Z" fill={lit("py")} stroke={EDGE} strokeWidth=".6" />
     </g>
   );
 }
 
 function ShotObject() {
+  const { lit, defs } = useLit();
   return (
-    <g>
-      <g transform="translate(-34 8)">
-        <rect x="-48" y="-46" width="96" height="92" rx="12" fill={C.soft} />
-        <rect x="-48" y="-50" width="96" height="92" rx="12" fill={C.white} stroke={C.edge} strokeWidth="1.2" />
-        <path d="M-48-26H48V-38A12 12 0 0 0 36-50H-36A12 12 0 0 0-48-38Z" fill={C.rose} />
-        <path d="M-24-57V-43M24-57V-43" stroke={C.plum} strokeWidth="4" strokeLinecap="round" />
+    <g strokeLinecap="round" strokeLinejoin="round">
+      {defs}
+      <g transform="translate(-32 10)">
+        <rect x="-46" y="-42" width="92" height="90" rx="11" fill="#CDBDB1" />
+        <rect x="-46" y="-46" width="92" height="90" rx="11" fill={lit("panel")} stroke={EDGE} strokeWidth=".6" />
+        <path d="M-46-24H46V-35A11 11 0 0 0 35-46H-35A11 11 0 0 0-46-35Z" fill="#D8A7AD" />
+        <path d="M-22-52V-40M22-52V-40" stroke={PLUM} strokeWidth="3.6" />
         {range(12).map((i) => (
-          <circle key={i} cx={-30 + (i % 4) * 20} cy={-10 + Math.floor(i / 4) * 19} r="4.6" fill={i === 5 ? C.teal : C.soft} />
+          <circle key={i} cx={-28.5 + (i % 4) * 19} cy={-8 + Math.floor(i / 4) * 18} r="4.2" fill={i === 5 ? TEAL : "#DDD0C6"} />
         ))}
       </g>
-      <g transform="translate(48 -4) rotate(38)" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M0 48V80" stroke={C.string} strokeWidth="2" />
-        <rect x="-6" y="38" width="12" height="13" rx="3" fill={C.sage} stroke={C.sageDeep} strokeWidth="1.2" />
-        <path d="M0-72V-20" stroke={C.edge} strokeWidth="6" />
-        <path d="M-13-74H13" stroke={C.edge} strokeWidth="7" />
-        <rect x="-13" y="-36" width="26" height="76" rx="6" fill={C.white} stroke={C.edge} strokeWidth="1.4" />
-        <path d="M-11.5-6H11.5V33A5 5 0 0 1 6.5 38H-6.500A5 5 0 0 1-11.5 33Z" fill="#DDE6EC" />
-        <rect x="-11.5" y="-13" width="23" height="8" rx="2" fill={C.plum} />
-        <path d="M12 2H5M12 13H7M12 24H5" stroke={C.string} strokeWidth="1.6" />
-        <path d="M-20-37H20" stroke={C.edge} strokeWidth="6" />
+      <g transform="translate(46 -6) rotate(38)">
+        <path d="M0 48V82" stroke="#8D7F88" strokeWidth="1.7" />
+        <rect x="-5.5" y="38" width="11" height="13" rx="2.5" fill={lit("sage")} />
+        <rect x="-3" y="-74" width="6" height="58" fill={lit("px")} stroke={EDGE} strokeWidth=".5" />
+        <rect x="-15" y="-80" width="30" height="7" rx="3.5" fill={lit("px")} stroke={EDGE} strokeWidth=".6" />
+        <rect x="-12.5" y="-37" width="25" height="77" rx="5" fill={lit("sheer")} stroke={EDGE} strokeWidth=".8" />
+        <path d="M-11-6H11V33A5 5 0 0 1 6 38H-6A5 5 0 0 1-11 33Z" fill={lit("liquid")} />
+        <rect x="-11.5" y="-14" width="23" height="8" rx="2" fill={PLUM} />
+        <path d="M12 3H6M12 13H8M12 23H6" stroke="#74666F" strokeWidth="1.2" />
+        <path d="M-7-32V32" stroke="#fff" strokeWidth="2.4" opacity=".8" />
+        <rect x="-21" y="-41" width="42" height="6.5" rx="3.2" fill={lit("px")} stroke={EDGE} strokeWidth=".6" />
       </g>
     </g>
   );
 }
 
 function ImplantObject() {
+  const { lit, defs } = useLit();
   return (
-    <g strokeLinecap="round" strokeLinejoin="round">
-      <path d="M-130-42C-70-60-10-50 34-44C70-40 104-44 130-50V46C98 52 66 46 30 48C-20 52-80 62-130 48Z" fill="#E6C2AC" />
-      <path d="M-130 48C-80 62-20 52 30 48C66 46 98 52 130 46" fill="none" stroke="#CFA48C" strokeWidth="2" />
-      <path d="M44-10C56-2 58 12 50 24" fill="none" stroke="#CFA48C" strokeWidth="2.4" />
-      <g transform="translate(-34 6) rotate(-5)">
-        <rect x="-48" y="-15" width="96" height="30" rx="15" fill="#EFD3C1" />
-        <path d="M-32 2H32" stroke={C.edge} strokeWidth="11" />
-        <path d="M-32 0H32" stroke={C.white} strokeWidth="9" />
-        <path d="M-30 2.600H30" stroke={C.soft} strokeWidth="2" />
+    <g strokeLinecap="round">
+      {defs}
+      <g mask={lit("ends")} transform="scale(.84 1)">
+        <path d="M-125-34C-70-52-12-46 34-38C70-32 100-34 125-38V44C96 48 66 42 30 44C-20 48-80 56-125 46Z" fill={lit("skin")} />
+      </g>
+      <g transform="translate(-4 2) rotate(-5)">
+        <rect x="-52" y="-14" width="104" height="28" rx="14" fill="#FBEFE6" opacity=".6" />
+        <path d="M-36 3.5H36" stroke="#B98E77" strokeWidth="9" opacity=".45" />
+        <rect x="-41" y="-5" width="82" height="10" rx="5" fill={lit("py")} stroke={EDGE} strokeWidth=".6" />
+        <path d="M-35-2.2H33" stroke="#fff" strokeWidth="2" />
       </g>
     </g>
   );
 }
 
 function CondomObject() {
+  const { lit, defs } = useLit();
   return (
     <g strokeLinecap="round" strokeLinejoin="round">
-      <g transform="translate(-52 4)">
-        <circle r="40" cy="3" fill={C.soft} />
-        <circle r="40" fill="#F4E3C8" stroke="#C9AE84" strokeWidth="1.4" />
-        <circle r="31" fill="none" stroke="#DCC49E" strokeWidth="6" />
-        <circle r="21" fill="#FAF0DD" stroke="#DCC49E" strokeWidth="1.2" />
-        <circle r="8.5" fill="#F4E3C8" stroke="#C9AE84" strokeWidth="1.4" />
+      {defs}
+      <g transform="translate(-48 14)">
+        <circle r="38" cy="4" fill="#C2A67A" />
+        <circle r="38" fill={lit("latexDome")} />
+        <circle r="31" fill="none" stroke={lit("latex")} strokeWidth="8" />
+        <circle r="35" fill="none" stroke="#FFF9EC" strokeWidth="1.4" strokeDasharray="80 200" transform="rotate(170)" />
+        <circle r="24" fill={lit("latexDome")} stroke="#CDB183" strokeWidth=".8" />
+        <circle r="9" fill={lit("latexDome")} stroke="#CDB183" strokeWidth=".8" />
       </g>
-      <g transform="translate(52 0)">
-        <path d="M-32-52C-28-10-26 24-20 48C-14 62 14 62 20 48C26 24 28-10 32-52Z" fill={C.white} stroke={C.edge} strokeWidth="1.4" />
-        <path d="M14-34C13-4 11 22 7 42" fill="none" stroke={C.soft} strokeWidth="5" />
-        <ellipse cy="-52" rx="35" ry="12" fill={C.porcelain} stroke={C.edge} strokeWidth="6.5" />
-        <ellipse cy="-52" rx="35" ry="12" fill="none" stroke={C.white} strokeWidth="4" />
-        <ellipse cy="44" rx="17" ry="6" fill="none" stroke={C.sageDeep} strokeWidth="3.5" />
+      <g transform="translate(46 0)">
+        <path d="M-33-50C-28-8-27 24-21 46C-15 60 15 60 21 46C27 24 28-8 33-50Z" fill={lit("sheer")} stroke="#AEBDB5" strokeWidth=".9" />
+        <path d="M-20-32C-17 0-16 22-12 40" fill="none" stroke="#fff" strokeWidth="4" />
+        <ellipse cy="43" rx="17" ry="6" fill="none" stroke="#8FA99B" strokeWidth="3" />
+        <ellipse cy="-50" rx="36" ry="12" fill="#E3EAE6" stroke={EDGE} strokeWidth="6.4" />
+        <ellipse cy="-50" rx="36" ry="12" fill="none" stroke={lit("py")} strokeWidth="5.4" />
       </g>
     </g>
   );
 }
 
 function EmergencyObject() {
+  const { lit, defs } = useLit();
   return (
     <g strokeLinecap="round" strokeLinejoin="round">
-      <g transform="translate(-26 8) rotate(-7)">
-        <rect x="-56" y="-38" width="112" height="84" rx="12" fill={C.soft} />
-        <rect x="-56" y="-42" width="112" height="84" rx="12" fill={C.white} stroke={C.edge} strokeWidth="1.2" />
-        <circle r="25" fill={C.porcelain} stroke={C.soft} strokeWidth="1.5" />
-        <circle r="15" cy="1.5" fill={C.roseDeep} />
-        <circle r="15" fill={C.rose} />
-        <path d="M-8 0H8" stroke={C.roseDeep} strokeWidth="1.8" />
+      {defs}
+      <g transform="translate(-16 10) rotate(-6)">
+        <rect x="-60" y="-38" width="120" height="86" rx="11" fill="#CDBDB1" />
+        <rect x="-60" y="-42" width="120" height="86" rx="11" fill={lit("panel")} stroke={EDGE} strokeWidth=".6" />
+        <circle r="27" fill="#D9CBC0" />
+        <circle r="26.4" cy="1.4" fill="#F3EBE4" />
+        <circle r="16" cy="2" fill="#A86B76" />
+        <circle r="16" fill={lit("rose")} />
+        <path d="M-9 0H9" stroke="#B67883" strokeWidth="1.4" />
+        <path d="M-20-13A24 24 0 0 1-8-22" fill="none" stroke="#fff" strokeWidth="2.2" />
       </g>
-      <g transform="translate(56 -28)">
-        <circle r="33" cy="3" fill={C.soft} />
-        <circle r="33" fill={C.white} stroke={C.plum} strokeWidth="4" />
-        <path d="M0-24V-20M24 0H20M0 24V20M-24 0H-20" stroke={C.edge} strokeWidth="2.5" />
-        <path d="M0 0V-15M0 0L11 7" stroke={C.teal} strokeWidth="4" />
+      <g transform="translate(56 -36)">
+        <circle r="29" cy="3" fill="#CDBDB1" />
+        <circle r="29" fill={lit("white")} stroke={PLUM} strokeWidth="2.6" />
+        <path d="M0-22V-19M22 0H19M0 22V19M-22 0H-19" stroke={EDGE} strokeWidth="1.8" />
+        <path d="M0 0V-14M0 0L10 6" stroke={TEAL} strokeWidth="2.8" />
       </g>
     </g>
   );
 }
 
 function PermanentObject() {
+  const { lit, defs } = useLit();
   const side = (
     <g>
-      <path d="M22-30C40-44 60-46 74-34" fill="none" stroke="#DDA09A" strokeWidth="9" />
-      <path d="M88-22C97-13 98-4 92 6" fill="none" stroke="#DDA09A" strokeWidth="9" />
-      <path d="M86 8L82 16M92 9V18M98 7L102 14" stroke="#DDA09A" strokeWidth="4" />
-      <ellipse cx="72" cy="17" rx="17" ry="12" fill="#E8C3AA" stroke="#CFA48C" strokeWidth="1.4" />
-      <path d="M70-20L90-39M76-13L96-32" stroke={C.teal} strokeWidth="3" />
+      <path d="M22-30C40-46 62-48 76-34" fill="none" stroke="#C48782" strokeWidth="9.6" />
+      <path d="M22-30C40-46 62-48 76-34" fill="none" stroke="#E6B1AA" strokeWidth="7.6" />
+      <path d="M90-22C98-13 99-4 93 6M88 8L83 16M93 9V18M99 7L103 14" fill="none" stroke="#DDA09A" strokeWidth="6" />
+      <ellipse cx="72" cy="19" rx="17" ry="12" fill={lit("ovary")} />
+      <path d="M71-21L90-41M78-14L97-33" stroke={TEAL} strokeWidth="2.4" />
     </g>
   );
   return (
-    <g strokeLinecap="round" strokeLinejoin="round" transform="translate(0 4)">
+    <g strokeLinecap="round" strokeLinejoin="round" transform="translate(0 2)">
+      {defs}
       {side}
       <g transform="scale(-1 1)">{side}</g>
-      <path d="M0-44C24-44 38-32 34-14C30 6 16 20 14 42C13 60-13 60-14 42C-16 20-30 6-34-14C-38-32-24-44 0-44Z" fill="#CD8888" stroke="#B27074" strokeWidth="1.4" />
-      <path d="M-17-24C-6-20 6-20 17-24C12-6 4 8 2.5 28H-2.500C-4 8-12-6-17-24Z" fill="#EBC4C2" />
+      <path d="M0-46C25-46 39-33 35-14C31 6 16 20 14 44C13 60-13 60-14 44C-16 20-31 6-35-14C-39-33-25-46 0-46Z" fill={lit("muscle")} />
+      <path d="M-19-26C-7-21 7-21 19-26C14-6 5 8 3 30H-3C-5 8-14-6-19-26Z" fill="#A95865" />
+      <path d="M-14-21C-5-18 5-18 14-21C10-4 3 9 1.5 30H-1.5C-3 9-10-4-14-21Z" fill="#F2DAD8" />
     </g>
   );
 }
 
-export const OBJECTS = {
+export const OBJECTS: Record<MethodId, () => React.ReactNode> = {
   "combined-pill": () => <PillPackObject kind="combined" />,
   patch: PatchObject,
   ring: RingObject,

@@ -69,3 +69,24 @@ export function splitConditions(paragraph: string): { lead: string; items: strin
   const rest = end === -1 ? "" : body.slice(end + 2);
   return { lead, items: sentence.split(/(?<=;) /), rest };
 }
+
+/** Splits after a full stop. Joining with a space rebuilds the original. */
+export const toSentences = (text: string): string[] => text.split(/(?<=\.) (?=[A-Z])/);
+
+export type TermPart = { text: string; term?: string };
+
+/** Marks the first mention of each glossary term. Changes no wording. */
+export function markTerms(text: string, terms: string[], used: Set<string>): TermPart[] {
+  const open = terms.filter((t) => !used.has(t)).sort((a, b) => b.length - a.length);
+  let first: { index: number; length: number; term: string } | null = null;
+  for (const term of open) {
+    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const match = new RegExp(`\\b${escaped}\\b`, term === term.toUpperCase() ? "" : "i").exec(text);
+    if (match && (!first || match.index < first.index)) first = { index: match.index, length: match[0].length, term };
+  }
+  if (!first) return text ? [{ text }] : [];
+  used.add(first.term);
+  const end = first.index + first.length;
+  const before = text.slice(0, first.index);
+  return [...(before ? [{ text: before }] : []), { text: text.slice(first.index, end), term: first.term }, ...markTerms(text.slice(end), terms, used)];
+}

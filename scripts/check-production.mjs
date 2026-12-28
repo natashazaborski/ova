@@ -31,6 +31,9 @@ const scan = (where, text) => {
   if (hit) leaks.push(`${where}: "${hit}"`);
 };
 
+const publicModels = existsSync("public") ? readdirSync("public", { recursive: true }).filter((f) => /\.(glb|gltf)$/.test(String(f))) : [];
+for (const file of publicModels) leaks.push(`public/${file}: 3D models may not be public before review`);
+
 let files = 0;
 (function walk(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -40,6 +43,7 @@ let files = 0;
       if (full !== path.join(".next", "dev")) walk(full);
     } else {
       files += 1;
+      if (entry.name.endsWith(".glb")) leaks.push(`${full}: a draft model is in the build`);
       const text = readFileSync(full, "utf8");
       scan(full, text);
       if (entry.name.endsWith(".nft.json") && text.includes("Ova-Content-Draft")) leaks.push(`${full}: lists the draft for deployment`);
@@ -48,7 +52,8 @@ let files = 0;
 })(".next");
 
 const ids = ["combined-pill", "patch", "ring", "mini-pill", "shot", "implant", "hormonal-iud", "copper-iud", "condoms", "emergency", "permanent"];
-const routes = ["/", "/birth-controls", "/birth-controls?goal=using", "/compare", "/compare?a=copper-iud&b=hormonal-iud", "/anatomy", "/search", "/explore", "/appointment", "/content/drafts/Ova-Content-Draft.json", ...ids.map((id) => `/birth-controls/${id}`)];
+const models = ["anatomy", "device-copper", "device-hormonal"].map((name) => `/draft-models/${name}.glb`);
+const routes = ["/", "/birth-controls", "/birth-controls?goal=using", "/compare", "/compare?a=copper-iud&b=hormonal-iud", "/anatomy", "/search", "/explore", "/appointment", "/content/drafts/Ova-Content-Draft.json", ...ids.map((id) => `/birth-controls/${id}`), ...models];
 
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { stdio: "ignore" });
 try {
@@ -62,6 +67,7 @@ try {
     for (const headers of [{}, { RSC: "1" }]) {
       const response = await fetch(base + route, { headers });
       scan(`${route} (${response.status})`, await response.text());
+      if (route.endsWith(".glb") && response.status !== 404) leaks.push(`${route}: a draft model was served (${response.status})`);
       if (response.status >= 500) leaks.push(`${route}: returned ${response.status}`);
     }
   }

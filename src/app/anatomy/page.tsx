@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { AnatomyFigure } from "@/components/art/anatomy-figure";
 import { DraftBadge, Unpublished } from "@/components/content-status";
 import { CycleTimeline } from "@/components/cycle-timeline";
 import { GlossaryList } from "@/components/glossary-list";
-import { toStructures } from "@/components/method-figure";
 import { Deeper, RichText } from "@/components/rich-text";
+import { AnatomyExplorer } from "@/components/visual/anatomy-explorer";
 import { getLibrary } from "@/lib/content/library";
+import { getMethod, getTerm } from "@/lib/content/selectors";
 
 export const metadata: Metadata = { title: "Anatomy" };
 
@@ -17,39 +17,41 @@ export default function AnatomyPage() {
   const [opening, ...rest] = simple.intro.split("\n\n");
 
   return (
-    <div className="wrap pt-8 md:pt-14">
-      <DraftBadge stage={stage} />
-      <h1 className="title-display mt-4">Anatomy and your cycle</h1>
-      <ul className="mt-3 flex flex-wrap gap-x-6">
-        {[
-          ["#parts", "The parts"],
-          ["#cycle", "Your cycle"],
-          ["#words", "Definitions"],
-        ].map(([href, label]) => (
-          <li key={href}>
-            <a href={href} className="link-action">
-              {label}
-            </a>
-          </li>
-        ))}
-      </ul>
-
-      <section id="parts" aria-labelledby="parts-title" className="mt-10">
-        <h2 id="parts-title" className="title-section">
-          The parts
-        </h2>
-        <p className="mt-1 mb-5">Choose a name to find it on the diagram.</p>
-        <figure className="rounded-card bg-surface p-3 sm:p-6">
-          <AnatomyFigure
-            structures={toStructures(library, ["ovary", "tube", "uterus", "lining", "cervix", "vagina"])}
-            label="Front view diagram of the uterus, ovaries, fallopian tubes, cervix and vagina. The numbered parts are listed with the diagram."
-          />
-          <figcaption className="mt-4 text-[0.9375rem] text-ink-soft">
-            2D diagram, simplified and not to scale.{stage === "draft" && " Not yet clinically reviewed."}
-          </figcaption>
-        </figure>
+    <>
+      <section id="parts" aria-labelledby="anatomy-title" className="bg-stage">
+        <div className="wrap pt-6 pb-8">
+          <DraftBadge stage={stage} />
+          <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-8">
+            <h1 id="anatomy-title" className="title-display">
+              Anatomy and your cycle
+            </h1>
+            <ul className="flex flex-wrap gap-x-6">
+              <li>
+                <a href="#cycle" className="link-action">
+                  Your cycle
+                </a>
+              </li>
+              <li>
+                <a href="#words" className="link-action">
+                  Definitions
+                </a>
+              </li>
+            </ul>
+          </div>
+          <div className="mt-3">
+            <AnatomyExplorer
+              isDraft={stage === "draft"}
+              definitions={{ lining: getTerm(library, "uterine lining")?.simple }}
+              guides={(["copper-iud", "hormonal-iud", "ring"] as const).flatMap((id) => {
+                const method = getMethod(library, id);
+                return method ? [{ href: `/birth-controls/${id}`, title: method.displayDraft.title }] : [];
+              })}
+            />
+          </div>
+        </div>
       </section>
 
+      <div className="wrap">
       <section id="cycle" aria-labelledby="cycle-title" className="mt-16">
         <h2 id="cycle-title" className="title-section">
           {simple.heading}
@@ -57,7 +59,7 @@ export default function AnatomyPage() {
         <div className="mt-4 grid items-start gap-x-14 gap-y-8 lg:grid-cols-2">
           <div>
             <RichText markdown={opening} className="mb-6 text-lg" />
-            <figure className="rounded-card bg-surface p-4 sm:p-6">
+            <figure>
               <CycleTimeline />
               <figcaption className="mt-3 text-[0.9375rem] text-ink-soft">
                 Days in a 28-day example. The numbers match the stages in the text. This is not a prediction of your own cycle.
@@ -85,6 +87,7 @@ export default function AnatomyPage() {
         </h2>
         <GlossaryList terms={library.glossary} />
       </section>
-    </div>
+      </div>
+    </>
   );
 }

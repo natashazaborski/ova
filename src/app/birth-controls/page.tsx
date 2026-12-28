@@ -24,12 +24,12 @@ export default function BirthControlsPage({ searchParams }: PageProps<"/birth-co
   if (!loaded) return <Unpublished title="Birth controls" />;
 
   return (
-    <div className="wrap pt-8 md:pt-14">
+    <div className="wrap pt-6 md:pt-8">
       <DraftBadge stage={loaded.stage} />
       <Suspense fallback={<Prompt goal="browse" />}>
         <PromptFromUrl searchParams={searchParams} />
       </Suspense>
-      <div className="mt-7">
+      <div className="mt-5">
         <MethodBrowser methods={getCatalogue(loaded.library)} />
       </div>
     </div>

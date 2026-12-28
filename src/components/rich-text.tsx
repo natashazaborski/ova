@@ -51,12 +51,12 @@ export function RichText({ markdown, className = "" }: { markdown: string; class
 export function WarningList({ markdown }: { markdown: string }) {
   const items = parseBlocks(markdown).flatMap((b) => (b.type === "list" ? b.items : [b.text]));
   return (
-    <ul className="divide-y divide-rule border-y border-rule">
+    <ul className="space-y-5">
       {items.map((item) => {
         const { label, text } = splitFrequency(item);
         return (
-          <li key={item} className="py-3.5">
-            {label && <span className="mb-0.5 block text-[0.8125rem] leading-5 font-semibold tracking-wide text-action">{label}:</span>}{" "}
+          <li key={item}>
+            {label && <span className="font-semibold text-action">{label}: </span>}
             <Inline text={text} />
           </li>
         );
@@ -101,14 +101,15 @@ export function Conditions({ markdown }: { markdown: string }) {
 /** One level of extra detail. Never nest these. */
 export function Deeper({ label = "Go deeper", children }: { label?: string; children: React.ReactNode }) {
   return (
-    <details className="mt-5 rounded-control bg-learn">
-      <summary className="flex min-h-12 items-center justify-between gap-3 rounded-control px-4 py-2.5 font-semibold text-primary">
-        <span>{label}</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true" className="turn size-5 shrink-0 transition-[rotate] duration-200" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M6 9l6 6 6-6" />
+    <details className="deeper mt-6 [[data-answer]_&]:mt-1">
+      <summary className="link-action">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <path d="M5 12h14" />
+          <path d="M12 5v14" className="when-closed" />
         </svg>
+        {label}
       </summary>
-      <div className="space-y-5 px-4 pt-1 pb-5">{children}</div>
+      <div className="mt-2 border-l-2 border-action/30 pl-5">{children}</div>
     </details>
   );
 }

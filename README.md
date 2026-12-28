@@ -2,7 +2,7 @@
 
 Interactive birth control education for patients and clinicians.
 
-**Status:** local prototype, milestone 1. All educational content is an unreviewed draft and is visible only in local development.
+**Status:** local prototype, milestone 3. All educational content is an unreviewed draft and is visible only in local development.
 
 ## Run it locally
 
@@ -26,6 +26,7 @@ To see the guides, place the draft at `content/drafts/Ova-Content-Draft.json`. G
 | `npm test` | Content validation, comparison rules, search and selection logic |
 | `npm run build` | Production build |
 | `npm run check:production` | Run after a build. No draft wording in the build output or in any response |
+| `npm run models` | Rebuild the 3D models, checking that each device fits the cavity |
 | `npm run test:e2e` | Browser journeys on desktop and phone. Run `npx playwright install chromium` once first |
 
 ## Where things live
@@ -36,7 +37,13 @@ To see the guides, place the draft at `content/drafts/Ova-Content-Draft.json`. G
 | `content/reviewed/` | The approved release, once one exists |
 | `src/lib/content/` | Validation, the content loader, selectors, comparison rules, search |
 | `src/components/` | Screens' building blocks |
-| `src/components/art/` | Original SVG illustrations and the 2D anatomy diagram |
+| `src/components/art/` | Original SVG illustrations: methods, devices and the uterine cutaway |
+| `src/components/visual/` | The interactive stage, its hotspots, and the guide text linked to it |
+| `src/lib/visual/` | Scene registry and visual state, shared by 2D and 3D. No rendering |
+| `src/lib/viewer/` | 3D scene manifest, action vocabulary and label layout. No Three.js |
+| `src/components/viewer/` | The 3D viewer. Three.js is loaded only when someone opens it |
+| `scripts/models/` | Generator for the 3D teaching models |
+| `content/models.md` | Model provenance and clinical review notes |
 | `src/fonts/` | Local fonts with their licences (SIL OFL) |
 | `tests/` | Unit and browser tests |
 
@@ -51,6 +58,22 @@ The dev server shows drafts to anyone who can reach it. Do not expose it to the 
 
 Every guide, card, comparison and search result comes from the same records. Wording, ranges and qualifiers are shown as written. To change medical text, change the source with Keea, not the code.
 
+## How the illustrations respond
+
+Every control sends one action to `visualReducer` in `src/lib/visual/state.ts`: text buttons, hotspots, labels, topics and the method switch. The state holds a method, scene, view, target and section. Anything without a drawing falls back to the still picture and the text.
+
+`src/lib/visual/registry.ts` lists the parts each method can show and how to find the guide sentence that supports each one. Tests fail if a part has no matching sentence in the draft.
+
+Before and after screenshots contain draft wording, so do not commit them.
+
+## The 3D viewer
+
+The 3D view is offered for the two IUDs and on the Anatomy page. It uses the same state as the drawings, plus a mode and the last camera request. Only a gesture, a view change, Focus or Reset moves the camera.
+
+- The drawing stays on screen until the model is ready, and returns if WebGL or a download fails.
+- `ViewerAction` in `src/lib/viewer/actions.ts` is the vocabulary for outside callers such as Ask Ova.
+- Models are unreviewed, so `/draft-models/` answers only in local development.
+
 ## Next milestone
 
-Stage 3 of the master plan: one shared uterus scene with two selectable IUDs, linked to the text, with the current 2D diagram as its fallback. Groq answers, voice, accounts and analytics come later.
+Phase 04 can animate these scenes: `general-anatomy`, `uterus-copper` and `uterus-hormonal`. Groq answers, voice, accounts and analytics come later.
