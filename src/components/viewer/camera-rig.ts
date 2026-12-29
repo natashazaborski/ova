@@ -4,12 +4,14 @@ import { poseFrom, type CameraPose, type ScenePart, type Vec3 } from "@/lib/view
 import type { ViewId } from "@/lib/visual/registry";
 import type { CameraCommand, PoseMemory } from "./types";
 
-const MOVE_SECONDS = 0.7;
 const NEAR_LIMIT = new Vector3(-6, -5.5, -2.5);
 const FAR_LIMIT = new Vector3(6, 5.5, 2.5);
-const ease = (t: number) => 1 - (1 - t) ** 3;
+/** Eases in as well as out, so nothing lurches. */
+const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
+/** Longer journeys take a little longer, within limits. */
+const secondsFor = (turn: number, zoom: number, shift: number) => Math.min(1.25, 0.55 + turn * 0.22 + zoom * 0.35 + shift * 0.04);
 
-type Move = { fromTarget: Vector3; toTarget: Vector3; from: Spherical; to: Spherical; time: number };
+type Move = { fromTarget: Vector3; toTarget: Vector3; from: Spherical; to: Spherical; time: number; seconds: number };
 
 /** Owns the camera. It moves for a request or a gesture, and at no other time. */
 export class CameraRig {
@@ -110,7 +112,7 @@ export class CameraRig {
       const from = new Spherical().setFromVector3(this.camera.position.clone().sub(c.target));
       // Turn the short way round.
       to.theta = from.theta + Math.atan2(Math.sin(to.theta - from.theta), Math.cos(to.theta - from.theta));
-      this.move = { fromTarget: c.target.clone(), toTarget, from, to, time: 0 };
+      this.move = { fromTarget: c.target.clone(), toTarget, from, to, time: 0, seconds: secondsFor(Math.abs(to.theta - from.theta), Math.abs(Math.log(to.radius / from.radius)), c.target.distanceTo(toTarget)) };
     }
     this.redraw();
   }
@@ -119,9 +121,9 @@ export class CameraRig {
     const m = this.move;
     if (m) {
       // The first frame after idling reports a long delta, so it is capped.
-      m.time = Math.min(1, m.time + Math.min(delta, 0.1) / MOVE_SECONDS);
+      m.time = Math.min(1, m.time + Math.min(delta, 0.1) / m.seconds);
       const t = ease(m.time);
-      const mixed = new Spherical(m.from.radius + (m.to.radius - m.from.radius) * t, m.from.phi + (m.to.phi - m.from.phi) * t, m.from.theta + (m.to.theta - m.from.theta) * t);
+      const mixed = new Spherical(m.from.radius * (m.to.radius / m.from.radius) ** t, m.from.phi + (m.to.phi - m.from.phi) * t, m.from.theta + (m.to.theta - m.from.theta) * t);
       this.controls.target.lerpVectors(m.fromTarget, m.toTarget, t);
       this.camera.position.setFromSpherical(mixed).add(this.controls.target);
       if (m.time === 1) this.move = null;

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { CHOICE } from "@/lib/choice-style";
+import { AskHere } from "./ask/ask-here";
+import { useAsk } from "./ask/ask-provider";
 import { HeroComposition, type HeroObject } from "./hero-composition";
 
 const INTENTS: { text: string; href: string; lit: HeroObject[] }[] = [
@@ -19,6 +21,7 @@ const INTENTS: { text: string; href: string; lit: HeroObject[] }[] = [
  * and become the picker's illustration. The buttons move only with the page.
  */
 export function HomeExperience() {
+  const { open } = useAsk();
   const [lit, setLit] = useState<HeroObject[] | null>(null);
 
   return (
@@ -57,12 +60,21 @@ export function HomeExperience() {
         <ul className="mt-6 flex flex-wrap gap-2.5 md:gap-3" onMouseLeave={() => setLit(null)}>
           {INTENTS.map(({ text, href, lit: objects }) => (
             <li key={text}>
-              <Link href={href} onMouseEnter={() => setLit(objects)} onFocus={() => setLit(objects)} onBlur={() => setLit(null)} className={CHOICE}>
+              <Link
+                href={href}
+                // The question box opens right here. Without scripts, the link still goes to search.
+                onClick={(e) => {
+                  if (href !== "/search" || e.metaKey || e.ctrlKey || e.shiftKey) return;
+                  e.preventDefault();
+                  open({ slotId: "home", trigger: e.currentTarget });
+                }}
+                onMouseEnter={() => setLit(objects)} onFocus={() => setLit(objects)} onBlur={() => setLit(null)} className={CHOICE}>
                 {text}
               </Link>
             </li>
           ))}
         </ul>
+        <AskHere id="home" topic={null} label="anything in Ova" className="mt-3 [&>button]:hidden" />
         <div className="mt-6 flex flex-wrap gap-x-7">
           <Link href="/birth-controls" className="link-action">
             Browse all methods

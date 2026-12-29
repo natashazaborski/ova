@@ -13,10 +13,10 @@ const LOOKS: [prefix: string, look: Look][] = [
   ["ovary", { color: "#e3cab6", roughness: 0.76, tissue: true }],
   ["ligament", { color: "#dac0b4", roughness: 0.78, tissue: true }],
   ["coil", { color: "#df9a63", roughness: 0.3, metalness: 1 }],
-  ["reservoir", { color: "#eadfd4", roughness: 0.5 }],
+  ["reservoir", { color: "#e4d8cc", roughness: 0.46 }],
   ["threads", { color: "#6b5f69", roughness: 0.6 }],
 ];
-const PLASTIC: Look = { color: "#ebe1d7", roughness: 0.4 };
+const PLASTIC: Look = { color: "#e6dbd0", roughness: 0.36 };
 
 /** Every viewer makes its own materials, so highlights never leak. */
 export function createMaterial(name: string, hasColors: boolean) {

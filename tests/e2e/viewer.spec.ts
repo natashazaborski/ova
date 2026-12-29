@@ -11,7 +11,7 @@ const inspect = (page: Page) =>
 const methodSwitch = (page: Page, name: string) => page.getByRole("group", { name: "Method shown" }).getByRole("button", { name });
 const near = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
 
-/** Chooses from the Parts list, which stays open after a mouse click. */
+/** Chooses from the Parts list, which then closes to show the part. */
 async function choosePart(page: Page, name: string) {
   const list = viewer(page).getByRole("button", { name: "Parts", exact: true });
   if ((await list.getAttribute("aria-expanded")) === "false") await list.click();
@@ -259,4 +259,22 @@ test("3D code and models are not fetched until asked for, and the layout fits", 
     await ready(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   }
+});
+
+test("a drag that ends where it began turns nothing on, and the list gets out of the way", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Dragging by mouse.");
+  await page.goto("/birth-controls/copper-iud");
+  await page.getByRole("button", { name: "3D model" }).click();
+  await ready(page);
+  await choosePart(page, "Threads");
+  await expect(viewer(page).getByRole("list")).toBeHidden();
+  await expect(viewer(page).getByRole("button", { name: "Parts", exact: true })).toBeFocused();
+  const label = (await viewer(page).locator("canvas").boundingBox())!;
+  const x = label.x + label.width / 2, y = label.y + label.height * 0.4;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 50, y, { steps: 3 });
+  await page.mouse.move(x, y, { steps: 3 });
+  await page.mouse.up();
+  await expect(viewer(page)).toHaveAttribute("data-target", "threads");
 });

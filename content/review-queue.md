@@ -1,0 +1,47 @@
+# Clinical review queue for Phase 09
+
+Questions only a qualified reviewer can settle. Nothing here has been answered or approved, and no release setting has changed.
+
+**How to find an item.** "Step" is the step ID in `src/lib/explainer/registry.ts`. "Time" is seconds into the animation: drag the scrubber, or pick the step and pause. Source passages are named by guide section, not quoted, because the drafts must not be published. "Go deeper" on each animation shows the exact sentence.
+
+## Answer these first
+
+| # | Method | Source passage | Time, step or mesh | Question |
+| --- | --- | --- | --- | --- |
+| 1 | Hormonal IUD | "Who should check first", breast cancer line | Text only | It says "have or **may have**". The six other guides that mention it say "have or **had**". Is this a typo? |
+| 2 | Copper IUD | "How it works" here and in the emergency guide, implantation | `copper-iud`, 10 to 14.6 s, `meet` | The guide says it may also stop implantation. The WHO pages checked describe effects on sperm and fertilization only. The animation leaves it out. Which is right? |
+| 3 | Emergency, copper IUD | "How it works" | `emergency.copper`, 4.4 to 9.8 s, `sperm` | The caption says copper harms sperm. In this guide, the sentence it cites speaks only of fertilization. The copper IUD guide does support it. Add a sentence here, or change the caption? |
+| 4 | Emergency, ulipristal | "How it works", delaying ovulation | `emergency.ulipristal`, 10 to 14.6 s, `limit` | "A pill cannot delay an egg that is already out" follows from how the pill works, but the guide does not say it. Confirm or replace. |
+
+## New or changed in Phase 08
+
+These drawings changed for clarity. The captions and guide text did not.
+
+| # | Method | Source passage | Time or step | What changed, and what to check |
+| --- | --- | --- | --- | --- |
+| 5 | Combined pill | "What happens in your body", gut to liver | 2.4 to 5.2 s, `gut` | Hormones now travel inside a vein drawn from the gut to the liver, instead of floating between them. Check its position and that one vein is a fair simplification. |
+| 6 | Mini pill, both types | "How it works" | 2 to 4.4 s, `gut` | The same vein appears here, though this guide does not describe the liver. Keep it, or simplify? |
+| 7 | Hormonal IUD | "How it works", lining | 9.9 to 13 s, `lining` | A dashed line shows where the lining was before. The amount of thinning is illustrative. Is it misleading? |
+| 8 | Tubal surgery, tubes blocked | "How it works" | 3.2 to 14 s, `stop` | The tube's opening is now drawn through the wall of the uterus. Check its width, angle and position. |
+| 9 | Tubal surgery, tubes removed | "How it works" | 4.2 to 9.4 s, `stop` | Sperm now stop inside the uterus. The egg is shown beside the ovary, then fades. Is that fair? |
+| 10 | Emergency, both pills | "How it works" | 10.1 to 14.6 s, `limit` | A picture label, "A different example", marks the second case. Is it clear this is another person or cycle, not the same one later? |
+
+## Still open from earlier phases
+
+| # | Method | Source passage | Time, step or mesh | Question |
+| --- | --- | --- | --- | --- |
+| 11 | Combined pill, patch, ring, shot | "How it works" | From the `brain` step | Mucus and lining effects are in the text but not the animation. Is showing the main effect only acceptable? |
+| 12 | Combined pill, patch, ring, shot, implant | "How it works" | `brain` step | The LH signal is drawn as a dotted route from the front of the face to the ovary. LH really travels in the blood. Is the symbol acceptable? |
+| 13 | Combined pill, patch, ring, shot, implant | "Effect on your cycle" | `ovary` step | The egg stays put, with a dashed ring around it. Does this overstate certainty? Only the implant's caption says "in this example". |
+| 14 | Mini pill, norethindrone | "How it works" | 9.8 to 14.8 s, `ovary` | Two example cycles are shown side by side with no number. Could someone read this as half? |
+| 15 | Shot | "What happens in your body" | 1.4 to 5 s, `depot` | A three-part dial stands for months passing. Is three parts right for every product used here? |
+| 16 | Implant | "How it works" | 13.2 to 17.4 s, `mucus` | Mucus and lining are described together, but only the mucus is enlarged. |
+| 17 | Hormonal IUD, mini pill, implant | "How it works" | `mucus` steps | Sperm slow but do not all stop. Is that fair and not absolute? |
+| 18 | Ring | "What happens in your body" | 0 to 3 s, `wall` | Is the ring in a fair position in the side view? It must not look like a barrier. |
+| 19 | Internal condom | "How it works" | 0 to 4.4 s, `place` | Check the inner ring's position by the cervix. |
+| 20 | Emergency, both pills | "How it works" | 0 to 10 s | Check the order of pill, LH rise and egg release, and that the undated line does not suggest a deadline. |
+| 21 | Cycle | Cycle text, simple and in depth | 0.8 to 5.6 s, `period` | The lining sheds without blood, on purpose. Keep it? |
+| 22 | Cycle | Cycle text | 17.4 to 26 s, `waiting` | The unfertilized egg fades in the uterus around 20 s. Should it fade earlier, in the tube? |
+| 23 | Both IUDs, 3D | Model notes in `content/models.md` | Meshes `frame`, `stem`, `coil`, `reservoir`, `threads_placed` | Shape, size and placement are schematic. Check depth, tilt and thread length. |
+| 24 | Anatomy, 3D | Model notes | Meshes `uterus_section`, `lining_usual`, `lining_thin`, `cervical_canal`, `vagina_section` | The cavity is widened to show the inside. Is the note about it enough? |
+| 25 | All | None | Care messages in `src/lib/ask/care.ts` | Written by the developer, not a clinician. They are not triage. Review every message and trigger. |

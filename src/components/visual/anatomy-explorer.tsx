@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useReducer } from "react";
+import { useReducer, useRef } from "react";
 import { VISUALS, type TargetId, type ViewId } from "@/lib/visual/registry";
+import { findPart } from "@/lib/viewer/manifest";
 import { restingState, visualReducer } from "@/lib/visual/state";
+import { AskAbout, useAskFigure } from "../ask/ask-here";
+import { orderState, saveState, sceneOf } from "../ask/figure-scene";
 import { ModelViewer, ModeSwitch } from "../viewer/model-viewer";
 import { illustrationNote, ViewSwitch } from "./figure-panel";
 import { Stage } from "./stage";
@@ -18,6 +21,17 @@ export function AnatomyExplorer({ definitions, guides, isDraft }: { definitions:
   const [state, dispatch] = useReducer(visualReducer, "anatomy", restingState);
   const solid = isDraft && state.mode === "3d";
   const current = PARTS.find((p) => p.id === state.targetId);
+  const box = useRef<HTMLDivElement>(null);
+  useAskFigure({
+    key: "anatomy",
+    element: () => box.current,
+    fit: (action) => (action.type === "part" && PARTS.some((p) => p.id === action.targetId) ? (!solid || findPart("anatomy", action.targetId)?.views.includes(state.view) ? "now" : "switch") : null),
+    show: (action) => action.type === "part" && dispatch({ type: "focus", targetId: action.targetId }),
+    mark: () => `${state.mode}|${state.view}|${state.targetId}`,
+    save: () => saveState(dispatch, state, "anatomy"),
+    scene: () => sceneOf("anatomy", state, isDraft),
+    order: (order) => orderState(dispatch, order),
+  });
   const toggle = (id: TargetId) => dispatch(state.targetId === id ? { type: "view", view: state.view } : { type: "focus", targetId: id });
 
   const drawing = (
@@ -33,7 +47,7 @@ export function AnatomyExplorer({ definitions, guides, isDraft }: { definitions:
 
   return (
     <div className="grid items-center gap-x-14 gap-y-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-      <div className="mx-auto w-[min(100%,max(20rem,calc(100dvh-13rem)))]">
+      <div ref={box} className="mx-auto w-[min(100%,max(20rem,calc(100dvh-13rem)))]">
         {solid ? <ModelViewer state={state} dispatch={dispatch} title="Reproductive anatomy" memoryKey="anatomy" drawing={drawing} /> : drawing}
         <div className="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
           {isDraft && <ModeSwitch state={state} dispatch={dispatch} />}
@@ -73,6 +87,7 @@ export function AnatomyExplorer({ definitions, guides, isDraft }: { definitions:
         </ul>
         <div aria-live="polite" className="mt-3 min-h-[4.5rem] max-w-[28rem]">
           {current && definitions[current.id] && <p>{definitions[current.id]}</p>}
+          {current && <AskAbout slotId="anatomy-parts" phrase={current.name} />}
           <p className="text-sm text-ink-soft">
             Left and right are the person’s own. {illustrationNote(isDraft, solid ? (state.view === "cutaway" ? "body" : "cutaway") : undefined)}
           </p>

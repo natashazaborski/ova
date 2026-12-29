@@ -2,6 +2,9 @@
 
 import { findExtra, VISUALS, type TargetId, type ViewId } from "@/lib/visual/registry";
 import { Icon } from "../icons";
+import type { MethodId } from "@/lib/content/ids";
+import { AskAbout } from "../ask/ask-here";
+import { Segmented } from "../segmented";
 import { ModelViewer, ModeSwitch } from "../viewer/model-viewer";
 import { Stage } from "./stage";
 import { useVisual } from "./visual-context";
@@ -16,21 +19,7 @@ export function illustrationNote(isDraft: boolean, solid?: ViewId) {
 
 export function ViewSwitch({ views, view, onChange }: { views: [string, string][]; view: string; onChange: (view: string) => void }) {
   if (views.length < 2) return null;
-  return (
-    <div role="group" aria-label="View" className="inline-flex rounded-full bg-primary/8 p-[3px]">
-      {views.map(([id, name]) => (
-        <button
-          key={id}
-          type="button"
-          aria-pressed={view === id}
-          onClick={() => onChange(id)}
-          className={`min-h-[44px] rounded-full px-[18px] text-[0.9375rem] font-semibold transition-colors ${view === id ? "bg-surface text-primary shadow-panel" : "text-ink-soft hover:text-primary"}`}
-        >
-          {name}
-        </button>
-      ))}
-    </div>
-  );
+  return <Segmented label="View" options={views} value={view} onChange={onChange} className="w-auto!" />;
 }
 
 /** The figure with its view switch, caption and reset. Used beside the text and inline. */
@@ -96,6 +85,7 @@ export function FigurePanel({ inline = false, switcher = false }: { inline?: boo
             <button type="button" onClick={goDeeper} className="link-action text-[0.9375rem]">
               Go deeper
             </button>
+            {state.methodId !== "anatomy" && <AskAbout slotId={`${state.methodId}-how-ask`} phrase={chosen.name} methodId={state.methodId as MethodId} />}
           </span>
         )}
         <p className={`text-sm text-ink-soft ${chosen ? "" : "mt-1"}`}>{illustrationNote(isDraft, solid ? state.view : undefined)}</p>

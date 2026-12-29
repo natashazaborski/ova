@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AskHere, AskPage } from "@/components/ask/ask-here";
 import { DraftBadge, Unpublished } from "@/components/content-status";
 import { CycleExplainer } from "@/components/explainer/cycle-explainer";
 import { GlossaryList } from "@/components/glossary-list";
@@ -19,6 +20,7 @@ export default function AnatomyPage() {
 
   return (
     <>
+      <AskPage kind="anatomy" methods={[]} back="Back to reading" />
       <section id="parts" aria-labelledby="anatomy-title" className="bg-stage">
         <div className="wrap pt-6 pb-8">
           <DraftBadge stage={stage} />
@@ -48,19 +50,20 @@ export default function AnatomyPage() {
                 return method ? [{ href: `/birth-controls/${id}`, title: method.displayDraft.title }] : [];
               })}
             />
+            <AskHere id="anatomy-parts" topic={null} label="the anatomy drawing" className="mt-2" />
           </div>
         </div>
       </section>
 
       <div className="wrap">
-      <section id="cycle" aria-labelledby="cycle-title" className="mt-16">
+      <section id="cycle" data-ask-topic="periods" aria-labelledby="cycle-title" className="mt-16">
         <h2 id="cycle-title" className="title-section">
           {simple.heading}
         </h2>
         <div className="mt-4 grid items-start gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
           <div>
             <RichText markdown={opening} className="mb-6 text-lg" />
-<CycleExplainer explainers={resolveExplainersFor("cycle", getExplainerCaptions(), library)} isDraft={stage === "draft"} />
+            <CycleExplainer explainers={resolveExplainersFor("cycle", getExplainerCaptions(), library)} isDraft={stage === "draft"} />
           </div>
           <div>
             <RichText markdown={rest.join("\n\n")} />
@@ -73,6 +76,7 @@ export default function AnatomyPage() {
                 </div>
               ))}
             </Deeper>
+            <AskHere id="anatomy-cycle" topic="periods" label="the cycle" className="mt-3" />
           </div>
         </div>
       </section>
@@ -82,6 +86,7 @@ export default function AnatomyPage() {
           Definitions
         </h2>
         <GlossaryList terms={library.glossary} />
+        <AskHere id="anatomy-words" topic={null} label="a definition" />
       </section>
       </div>
     </>

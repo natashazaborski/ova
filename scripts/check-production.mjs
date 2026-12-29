@@ -38,6 +38,20 @@ const scan = (where, text) => {
 const publicModels = existsSync("public") ? readdirSync("public", { recursive: true }).filter((f) => /\.(glb|gltf)$/.test(String(f))) : [];
 for (const file of publicModels) leaks.push(`public/${file}: 3D models may not be public before review`);
 
+// Nothing about the AI provider belongs in files that browsers download.
+let clientFiles = 0;
+(function walk(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walk(full);
+    else {
+      clientFiles += 1;
+      const hit = /GROQ_API_KEY|GROQ_MODEL|GROQ_STT_MODEL|whisper-large|api\.groq\.com|gsk_[A-Za-z0-9]{8}/.exec(readFileSync(full, "utf8"));
+      if (hit) leaks.push(`${full}: mentions ${hit[0].slice(0, 12)}`);
+    }
+  }
+})(".next/static");
+
 let files = 0;
 (function walk(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -57,9 +71,9 @@ let files = 0;
 
 const ids = ["combined-pill", "patch", "ring", "mini-pill", "shot", "implant", "hormonal-iud", "copper-iud", "condoms", "emergency", "permanent"];
 const models = ["anatomy", "device-copper", "device-hormonal"].map((name) => `/draft-models/${name}.glb`);
-const routes = ["/", "/birth-controls", "/birth-controls?goal=using", "/compare", "/compare?a=copper-iud&b=hormonal-iud", "/anatomy", "/search", "/explore", "/appointment", "/content/drafts/Ova-Content-Draft.json", ...ids.map((id) => `/birth-controls/${id}`), ...models];
+const routes = ["/", "/birth-controls", "/birth-controls?goal=using", "/compare", "/compare?a=copper-iud&b=hormonal-iud", "/anatomy", "/search", "/explore", "/appointment", "/clinical", "/take-home/sample", "/take-home/hormonal-iud--and--copper-iud", ...ids.map((id) => `/take-home/${id}`), "/content/drafts/Ova-Content-Draft.json", ...ids.map((id) => `/birth-controls/${id}`), ...models];
 
-const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { stdio: "ignore" });
+const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { stdio: "ignore", env: { ...process.env, OVA_ASK_MODE: "groq", GROQ_API_KEY: "not-a-real-key", OVA_PUBLIC_ORIGIN: "https://ova-release.example", OVA_VOICE_MODE: process.env.CHECK_VOICE_MODE ?? "groq" } });
 try {
   const base = `http://localhost:${PORT}`;
   for (let i = 0; ; i++) {
@@ -75,6 +89,36 @@ try {
       if (response.status >= 500) leaks.push(`${route}: returned ${response.status}`);
     }
   }
+  // Ask Ova may offer care, and nothing from the drafts, whatever the settings say.
+  const context = { page: "guide", on: ["patch"], pair: [], methodId: "patch", variant: null, topic: null, phrase: null };
+  for (const [question, kind] of [["How does it get into my body?", "unavailable"], ["What is ovulation?", "unavailable"], ["I have chest pain", "care"]]) {
+    for (const mode of ["local", "groq"]) {
+      const response = await fetch(`${base}/api/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, context, mode }) });
+      const text = await response.text();
+      scan(`/api/ask "${question}"`, text);
+      const reply = JSON.parse(text);
+      if (!existsSync("content/reviewed/library.json") && (reply.kind !== kind || reply.excerpts.length || reply.via !== "local")) leaks.push(`/api/ask "${question}" (${mode}): answered ${reply.kind} via ${reply.via}`);
+      if (response.headers.get("cache-control") !== "no-store") leaks.push("/api/ask: may be cached");
+    }
+  }
+  // Voice stays shut in production, whatever the server settings or the request say.
+  for (const query of ["", "?mode=mock", "?mode=groq"]) {
+    const form = new FormData();
+    form.set("audio", new Blob([new Uint8Array(900)], { type: "audio/webm" }), "question.webm");
+    const response = await fetch(`${base}/api/transcribe${query}`, { method: "POST", body: form });
+    if (response.status !== 404 || (await response.json()).error !== "voice-off") leaks.push(`/api/transcribe${query}: answered ${response.status}`);
+  }
+  // No handout leaves without approval, even with a public address set.
+  for (const chosen of [["patch"], ["copper-iud", "hormonal-iud"]]) {
+    const response = await fetch(`${base}/api/handoff`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: chosen }) });
+    const text = await response.text();
+    scan("/api/handoff", text);
+    if (!existsSync("content/reviewed/take-home.json") && (JSON.parse(text).url || JSON.parse(text).guide)) leaks.push(`/api/handoff: shared ${chosen}`);
+  }
+  if ((await (await fetch(`${base}/take-home/sample`)).text()).includes("teapot")) leaks.push("/take-home/sample: the test sample is public");
+  const status = await (await fetch(`${base}/api/ask`)).json();
+  if (status.voice !== "off") leaks.push("/api/ask: voice is on in a production build");
+  if (status.groq) leaks.push("/api/ask: Groq is on in a production build");
   const guide = await (await fetch(`${base}/birth-controls/copper-iud`)).text();
   const reviewed = existsSync("content/reviewed/library.json");
   if (!reviewed && !guide.includes("published yet")) leaks.push("Guides do not show the unpublished page.");
@@ -86,4 +130,4 @@ if (leaks.length > 0) {
   console.error(`FAILED\n${leaks.join("\n")}`);
   process.exit(1);
 }
-console.log(`Passed. ${list.length} draft phrases checked against ${files} build files and ${routes.length} routes.`);
+console.log(`Passed. ${list.length} draft phrases checked against ${files} build files and ${routes.length} routes. Ask Ova, voice and sharing stayed closed, and ${clientFiles} browser files hold no provider details.`);

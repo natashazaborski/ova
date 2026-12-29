@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { runExplainerAction, type ExplainerAction } from "@/lib/explainer/actions";
+import type { FigureOrder, SceneInfo } from "@/lib/ask/commands";
 import type { ExplainerContent } from "@/lib/explainer/captions";
 import { ExplainerClock } from "@/lib/explainer/clock";
 import { matchingStep, stepAt, type Anchor } from "@/lib/explainer/steps";
@@ -13,6 +14,9 @@ export type ExplainerPlayer = {
   act: (action: ExplainerAction) => boolean;
   /** Swaps the version or method, paused, at the same idea. */
   select: (id: string, anchor?: Anchor) => void;
+  /** Opens a version on one step, still or playing just that step. */
+  cue: (id: string, stepId: string, play?: boolean) => boolean;
+  save: () => () => void;
 };
 
 /** One playhead per version, so each keeps its place while others are open. */
@@ -47,6 +51,33 @@ export function useExplainer(versions: ExplainerContent[], first?: { id: string;
   );
   const act = useCallback((action: ExplainerAction) => (clock && explainer ? runExplainerAction(clock, explainer, action) : false), [clock, explainer]);
 
+  const cue = useCallback(
+    (nextId: string, stepId: string, play = false) => {
+      const target = clocks.get(nextId), step = versions.find((e) => e.id === nextId)?.steps.find((s) => s.id === stepId);
+      if (!target || !step) return false;
+      if (target !== clock) clock?.pause();
+      if (play) target.playPart(step.start, step.end);
+      else {
+        target.pause();
+        target.park(step.still, step.start);
+      }
+      setId(nextId);
+      return true;
+    },
+    [versions, clocks, clock],
+  );
+  const save = useCallback(() => {
+    const times = [...clocks].map(([key, c]) => [key, c.time] as const);
+    return () => {
+      for (const [key, time] of times) {
+        const c = clocks.get(key)!;
+        c.pause();
+        if (c.time !== time) c.seek(time);
+      }
+      setId(id);
+    };
+  }, [clocks, id]);
+
   // Stop for a hidden tab, and when Next hides or removes the page.
   useEffect(() => {
     const all = [...clocks.values()];
@@ -59,7 +90,7 @@ export function useExplainer(versions: ExplainerContent[], first?: { id: string;
     };
   }, [clocks]);
 
-  return useMemo(() => (explainer && clock ? { explainer, versions, clock, act, select } : null), [explainer, versions, clock, act, select]);
+  return useMemo(() => (explainer && clock ? { explainer, versions, clock, act, select, cue, save } : null), [explainer, versions, clock, act, select, cue, save]);
 }
 
 export const useClockTime = (clock: ExplainerClock) =>
@@ -75,4 +106,14 @@ export function useClockState(player: ExplainerPlayer) {
   const read = () => `${stepAt(explainer.steps, clock.time)}|${clock.playing ? 1 : 0}|${clock.loop ? 1 : 0}|${clock.time > 0 ? 1 : 0}`;
   const [step, playing, loop, started] = useSyncExternalStore(clock.subscribe, read, () => "0|0|1|0").split("|").map(Number);
   return { step, playing: Boolean(playing), loop: Boolean(loop), started: Boolean(started) };
+}
+
+/** What an animation says about itself when nothing else shares its frame. */
+export function motionScene(figure: string, { explainer, clock }: ExplainerPlayer): SceneInfo {
+  const index = stepAt(explainer.steps, clock.time);
+  return { figure: `${figure}|${explainer.id}`, kind: "motion", view: "motion", part: null, parts: [], step: { name: explainer.steps[index].name, index, count: explainer.steps.length, delivery: clock.time > 0 && explainer.steps[index].anchor === "delivery" }, can3d: false, solidParts: [] };
+}
+export function orderPlayer({ explainer, clock, act, cue }: ExplainerPlayer, order: FigureOrder) {
+  if (order.do === "step") act({ type: "step", to: order.by === 1 ? "next" : "previous" });
+  if (order.do === "replay") cue(explainer.id, explainer.steps[stepAt(explainer.steps, clock.time)].id, true);
 }

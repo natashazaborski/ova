@@ -77,12 +77,13 @@ test("pauses off screen and when the tab is hidden", async ({ page }) => {
   await expect.poll(async () => (await clock(page)).playing).toBe(false);
 });
 
-test("loops through a dissolve, and stops at the end when looping is off", async ({ page }) => {
+test("loops through an empty board, and stops at the end when looping is off", async ({ page }) => {
   await open(page, "/birth-controls/implant");
   await seek(page, 17);
   await control(page, "Play").click();
-  // During the dissolve, the end and the start are both on the board.
-  await expect.poll(() => picture(page).locator(":scope > defs").count(), { intervals: [50] }).toBe(2);
+  // One picture leaves before the other arrives, so there is only ever one.
+  await expect.poll(async () => Number(await picture(page).locator(":scope > g").getAttribute("opacity")), { intervals: [30] }).toBeGreaterThan(0);
+  await expect(picture(page).locator(":scope > g")).toHaveCount(1);
   await expect.poll(async () => (await clock(page)).time).toBeLessThan(3);
   await control(page, "Loop").click();
   await seek(page, 17);
@@ -224,4 +225,81 @@ test("controls are finger-sized and nothing overflows on a small phone or at 200
       if (box) expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(43.9);
     }
   }
+});
+
+test("a stalled drawing says so, keeps the words, and still appears when it arrives", async ({ page }) => {
+  const held: (() => void)[] = [];
+  let hold = true;
+  await page.route(/scenes_routes|explainer_scenes/, async (route) => {
+    if (hold) await new Promise<void>((go) => held.push(go));
+    await route.continue();
+  });
+  await page.goto("/birth-controls/condoms");
+  await expect.poll(() => held.length).toBeGreaterThan(0);
+  await expect(figure(page).getByRole("alert")).toContainText("didn’t load", { timeout: 12_000 });
+  await expect(figure(page).getByRole("button", { name: "Try again" })).toBeVisible();
+  hold = false;
+  held.forEach((go) => go());
+  await expect(picture(page)).toBeVisible();
+});
+
+/** A pretend voice on the device. Each line takes `ms`, and nothing is heard. */
+const giveVoice = (page: Page, ms = 700) =>
+  page.addInitScript((wait) => {
+    const said: string[] = [], listeners = {};
+    let timers: ReturnType<typeof setTimeout>[] = [];
+    Object.assign(window, { said, SpeechSynthesisUtterance: class { constructor(public text: string) {} } });
+    const voices = [{ lang: "en-CA", localService: true, default: true, voiceURI: "test", name: "Test" }];
+    const synth = { getVoices: () => voices, addEventListener: () => {}, removeEventListener: () => {}, resume: () => {}, listeners,
+      cancel: () => (timers.forEach(clearTimeout), (timers = []), void said.push("(quiet)")),
+      speak: (u: { text: string; onstart?: () => void; onend?: () => void }) => (said.push(u.text), timers.push(setTimeout(() => u.onstart?.(), 20), setTimeout(() => u.onend?.(), wait))) };
+    Object.defineProperty(window, "speechSynthesis", { value: synth, configurable: true });
+  }, ms);
+const said = (page: Page) => page.evaluate(() => (window as unknown as { said: string[] }).said);
+const caption = (page: Page) => figure(page).locator("p[aria-live]").textContent();
+
+test("sound is off until asked, then reads the caption on screen, and stops with the picture", async ({ page }) => {
+  await giveVoice(page, 5000);
+  await open(page, "/birth-controls/patch");
+  await figure(page).getByRole("button", { name: /Play explanation/ }).click();
+  await page.waitForTimeout(500);
+  expect(await said(page)).toEqual([]);
+  await control(page, "Replay").click();
+  await figure(page).getByRole("switch", { name: "Sound" }).click();
+  expect(await said(page)).toEqual([await caption(page)]);
+  await expect(figure(page)).toHaveAttribute("data-step", "brain", { timeout: 12_000 });
+  // The guide's own words, one sentence at a time.
+  await expect.poll(async () => (await said(page)).slice(1).join(" ")).toBe(await caption(page));
+  await control(page, "Pause").click();
+  expect((await said(page)).at(-1)).toBe("(quiet)");
+  // It stays on for the next guide, without starting by itself.
+  await page.getByRole("link", { name: "Birth controls" }).first().click();
+  await page.getByRole("link", { name: "Vaginal ring", exact: true }).click();
+  await expect(figure(page).getByRole("switch", { name: "Sound" })).toHaveAttribute("aria-checked", "true");
+  const before = (await said(page)).length;
+  await control(page, "Play").click();
+  await expect.poll(async () => (await said(page)).length).toBeGreaterThan(before);
+});
+
+test("the picture waits for a slow voice, and one button starts both", async ({ page }) => {
+  await giveVoice(page, 60_000);
+  await open(page, "/birth-controls/implant");
+  await control(page, "Play with sound").click();
+  await seek(page, 5.3);
+  await page.waitForTimeout(1500);
+  const { time, playing } = await clock(page);
+  expect(playing).toBe(true);
+  expect(time).toBeCloseTo(5.59, 1);
+  await expect(figure(page)).toHaveAttribute("data-step", "arm");
+  await figure(page).getByRole("switch", { name: "Sound" }).click();
+  await expect(figure(page)).toHaveAttribute("data-step", "brain");
+});
+
+test("clinic mode has no sound control", async ({ page }) => {
+  await giveVoice(page);
+  await page.goto("/clinical");
+  await page.getByRole("button", { name: "Patch and Vaginal ring" }).click();
+  await expect(picture(page)).toBeVisible();
+  await expect(page.getByRole("switch")).toHaveCount(0);
+  await expect(control(page, "Play with sound")).toHaveCount(0);
 });

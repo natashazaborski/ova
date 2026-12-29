@@ -2,7 +2,7 @@
 
 Interactive birth control education for patients and clinicians.
 
-**Status:** local prototype, milestone 4. All educational content is an unreviewed draft and is visible only in local development.
+**Status:** local prototype, milestone 7. All educational content is an unreviewed draft and is visible only in local development.
 
 ## Run it locally
 
@@ -15,7 +15,27 @@ npm run dev
 
 Open <http://localhost:3000>. No API keys or outside services are needed.
 
+Ask Ova searches the library by default. To let Groq choose the passages, copy `.env.example` to `.env.local`, set `OVA_ASK_MODE=groq` and `GROQ_API_KEY`, save the file as **UTF-8**, and restart. Next ignores a UTF-16 file without saying so, so `npm run dev` prints a warning if it sees one.
+
 To see the guides, place the draft at `content/drafts/Ova-Content-Draft.json`. Git ignores that folder. Without the file, the site runs and shows its "not published yet" pages.
+
+### Voice
+
+Voice is separate from text and off by default. Set `OVA_VOICE_MODE` in `.env.local`, then restart:
+
+| Mode | What happens |
+| --- | --- |
+| `off` | Typing, picture commands and Read aloud work. There is no microphone button |
+| `mock` | Practice mode. Sample phrases, no microphone, nothing sent |
+| `groq` | Recordings go to Groq to become text, using `GROQ_API_KEY`. Use made-up questions only |
+
+A production build ignores these settings and keeps voice off. See `content/ask-ova.md`.
+
+### Clinic mode
+
+Open <http://localhost:3000/clinical>. It keeps a visit in memory only, uses no AI, microphone or speech, and clears itself with **End session** or after 5 quiet minutes. `content/clinic-mode.md` has the demo script, what reset can and cannot do, how a guide gets approved for sharing, and the pilot scorecard.
+
+QR codes, copying and printing stay locked until a guide is approved and `OVA_PUBLIC_ORIGIN` is set. In local development, "Try the handoff with a sample" shows them with nonmedical content.
 
 ## Checks
 
@@ -24,9 +44,12 @@ To see the guides, place the draft at `content/drafts/Ova-Content-Draft.json`. G
 | `npm run lint` | Code style and common mistakes |
 | `npm run typecheck` | Types, including routes |
 | `npm test` | Content validation, comparison rules, search and selection logic |
+| `npm run test:groq` | Optional. Sends six made-up questions to Groq with your key. Typed text only |
+| `npm run test:voice` | Optional. Makes one short computer-spoken clip and sends it to Groq. Uses no microphone. No other test calls Groq |
 | `npm run build` | Production build |
 | `npm run check:production` | Run after a build. No draft wording in the build output or in any response |
 | `npm run models` | Rebuild the 3D models, checking that each device fits the cavity |
+| `npm run test:release` | Builds the site with made-up approved guides, shares one, then withdraws it. Takes about 30 seconds and cleans up after itself |
 | `npm run test:e2e` | Browser journeys on desktop and phone. Run `npx playwright install chromium` once first |
 
 ## Where things live
@@ -45,6 +68,18 @@ To see the guides, place the draft at `content/drafts/Ova-Content-Draft.json`. G
 | `src/lib/explainer/` | Animation registry, the clock, typed actions and caption checks |
 | `src/components/explainer/` | The player and the animated scenes |
 | `content/explainers.md` | Animation coverage, conflicts and clinical review notes |
+| `src/lib/ask/` | Ask Ova: care check, passages, topics, actions, answer rules, Groq adapter |
+| `src/components/ask/` | Ask Ova in the page: panel, selection button, highlighting |
+| `src/app/api/ask/` | The one server route Ask Ova uses |
+| `src/lib/voice/` | Voice: the recorder, clip checks, transcription, reading aloud |
+| `src/lib/ask/commands.ts` | Picture commands such as "zoom in on that", read without a server |
+| `src/app/api/transcribe/` | Turns one clip into text. Local development only |
+| `src/components/clinic/`, `src/app/clinical/` | Clinic mode |
+| `src/lib/handoff/`, `src/app/take-home/` | Take-home guides and the rules for sharing them |
+| `content/clinic-mode.md` | Demo script, limits, approval steps and pilot scorecard |
+| `content/design-review.md` | Phase 08: what changed, measurements, tests and demo script |
+| `content/review-queue.md` | Open clinical questions for Phase 09 |
+| `content/ask-ova.md` | How Ask Ova decides, review items and release blockers |
 | `scripts/models/` | Generator for the 3D teaching models |
 | `content/models.md` | Model provenance and clinical review notes |
 | `src/fonts/` | Local fonts with their licences (SIL OFL) |
@@ -86,6 +121,6 @@ Every guide has a short animation, and the Anatomy page has an example cycle. Ea
 - `ExplainerAction` in `src/lib/explainer/actions.ts` is the vocabulary for outside callers.
 - Playback is slower under `npm run dev` than in a production build.
 
-## Next milestone
+## Next step
 
-Phase 05 can connect Ask Ova to the actions in `src/lib/explainer/actions.ts`, `src/lib/viewer/actions.ts` and `src/lib/visual/state.ts`. Groq answers, voice, accounts and analytics are not built yet.
+Release is a separate decision. `content/clinic-mode.md` lists what has to happen before a patient uses this: clinical review, asset rights, privacy and security review, and deployment.

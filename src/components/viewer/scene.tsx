@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import { NeutralToneMapping, type PerspectiveCamera, PMREMGenerator, Raycaster, Vector2, Vector3, type WebGLRenderer } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createLatest } from "@/lib/viewer/latest";
-import { ANGLED, filesFor, findPart, SCENES, type ModelFile, type Sketch3dSubject } from "@/lib/viewer/manifest";
+import { filesFor, findPart, presetPose, SCENES, type ModelFile, type Sketch3dSubject } from "@/lib/viewer/manifest";
 import type { TargetId, ViewId } from "@/lib/visual/registry";
 import type { VisualState } from "@/lib/visual/state";
 import { acquireModel, releaseModel } from "./assets";
@@ -75,7 +75,7 @@ function Lights({ detail }: { detail: number }) {
     const room = new RoomEnvironment();
     const map = generator.fromScene(room, 0.05);
     scene.environment = map.texture;
-    scene.environmentIntensity = 0.72;
+    scene.environmentIntensity = 0.5;
     invalidate();
     return () => {
       scene.environment = null;
@@ -85,7 +85,7 @@ function Lights({ detail }: { detail: number }) {
     };
   }, [get]);
   return (
-    <directionalLight castShadow position={[-6, 9, 11]} intensity={1.55} color="#fff5ec" shadow-mapSize={[detail, detail]} shadow-bias={-0.0005} shadow-normalBias={0.03} shadow-radius={5}>
+    <directionalLight castShadow position={[-6, 9, 11]} intensity={1.9} color="#fff5ec" shadow-mapSize={[detail, detail]} shadow-bias={-0.0005} shadow-normalBias={0.03} shadow-radius={5}>
       <orthographicCamera attach="shadow-camera" args={[-9, 9, 8, -9, 1, 40]} />
     </directionalLight>
   );
@@ -123,6 +123,10 @@ function Content(props: SceneProps) {
       fingers.add(e.pointerId);
       start = fingers.size === 1 && e.button === 0 ? e : null;
     });
+    // A drag that comes back to where it began is still a drag.
+    on("pointermove", (e) => {
+      if (start?.pointerId === e.pointerId && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) >= (e.pointerType === "touch" ? 10 : 5)) start = null;
+    });
     on("pointercancel", (e) => {
       fingers.delete(e.pointerId);
       start = null;
@@ -130,8 +134,7 @@ function Content(props: SceneProps) {
     on("pointerup", (e) => {
       fingers.delete(e.pointerId);
       // A tap, not the end of a drag or a pinch.
-      const slack = e.pointerType === "touch" ? 10 : 5;
-      const tap = start?.pointerId === e.pointerId && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) < slack && e.timeStamp - start.timeStamp < 600;
+      const tap = start?.pointerId === e.pointerId && e.timeStamp - start.timeStamp < 600;
       start = null;
       if (!tap) return;
       const box = canvas.getBoundingClientRect();
@@ -168,8 +171,11 @@ function Content(props: SceneProps) {
     const part = findPart(subject, targetId);
     const start = SCENES[subject].poses[view];
     if (request.to === "part" && part) rig.current?.focus(part);
-    else if (request.to === "angled") rig.current?.go(ANGLED);
-    else if (request.to !== "part" && start) rig.current?.go(start);
+    else if (request.to === "pose" && request.pose) rig.current?.go(request.pose);
+    else if (request.to === "angled" || request.to === "back" || request.to === "front") {
+      const pose = presetPose(subject, view, request.to);
+      if (pose) rig.current?.go(pose);
+    } else if (request.to === "start" && start) rig.current?.go(start);
   }, [request, subject, view, targetId]);
 
   // Fetch what this view needs. An older, slower request is ignored.

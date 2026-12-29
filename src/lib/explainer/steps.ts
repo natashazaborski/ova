@@ -53,9 +53,17 @@ export type Explainer = {
   review: "draft";
 };
 
+/** The last picture holds this long, so its caption can be read. */
+export const REST = 1.2;
+/** Then it fades to an empty board, and the first picture fades in. */
+export const DISSOLVE = 1;
+/** The first picture is on its way in, so its words belong with it. */
+export const isOpening = (time: number, duration: number) => time >= duration + REST + DISSOLVE / 2;
+
 export function stepAt(steps: ExplainerStep[], time: number): number {
+  if (isOpening(time, steps[steps.length - 1].end)) return 0;
   const index = steps.findIndex((s) => time < s.end);
-  // The dissolve after the end still belongs to the last step.
+  // The rest after the end still belongs to the last step.
   return index === -1 ? steps.length - 1 : index;
 }
 

@@ -13,7 +13,7 @@ const shed = Array.from({ length: 16 }, (_, i) => {
 });
 
 /** Where the front view of the uterus sits on the board. */
-const PLATE = { x: 376, y: 48, s: 0.78 };
+const PLATE = { x: 398, y: 84, s: 0.69 };
 
 /** How full the lining is, 0 to 1, across the example cycle. */
 const fullness = (t: number) => (t < 5 ? lerp(1, 0.02, seg(t, 0.8, 5)) : lerp(0.02, 1, seg(t, 6, 19.5)));
@@ -42,7 +42,7 @@ export const cycle: Scene = (t, paint) => {
           })}
           <Egg paint={paint} x={e.x} y={e.y} s={0.62} o={pulse(t, 16.3, 16.9, 19.4, 21.2)} />
         </At>
-        <Lens paint={paint} name="ovary" from={{ x: PLATE.x + 132 * PLATE.s, y: PLATE.y + 262 * PLATE.s, r: 40 }} to={{ x: 214, y: 292, r: 192 }} k={1}>
+        <Lens paint={paint} name="ovary" from={{ x: PLATE.x + 132 * PLATE.s, y: PLATE.y + 262 * PLATE.s, r: 40 }} to={{ x: 206, y: 292, r: 186 }} k={1}>
           <At x={-34} y={48} s={0.8}>
             <Ovary paint={paint} t={t} state={{ growth: t > 20 ? 0.05 : growth, others, release: t > 20 ? 0 : release, corpus: t < 16 ? 0 : corpus }} />
           </At>
@@ -54,8 +54,8 @@ export const cycle: Scene = (t, paint) => {
       </g>
     ),
     labels: [
-      { text: "Ovary, enlarged", x: 214, y: 528, show: 1 },
-      { text: "Uterine lining", x: 624, y: 528, show: 1 },
+      { text: "Ovary, enlarged", x: 206, y: 528, show: 1 },
+      { text: "Uterine lining", x: 619, y: 528, show: 1 },
     ],
   };
 };

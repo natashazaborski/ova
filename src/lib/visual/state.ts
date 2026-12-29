@@ -1,5 +1,5 @@
 import type { MethodId } from "../content/ids";
-import { findPart, has3d } from "../viewer/manifest";
+import { findPart, has3d, type CameraPose } from "../viewer/manifest";
 import { defaultView, findExtra, findTarget, VISUALS, type SectionId, type SubjectId, type TargetId, type TopicId, type ViewId } from "./registry";
 
 /** Everything needed to redraw a scene. Plain data: no DOM, no renderer. */
@@ -17,7 +17,7 @@ export type VisualState = {
    * The last request to move the 3D camera. Nothing else may move it, so
    * choosing a part or switching method leaves the reader's angle alone.
    */
-  camera: { to: "start" | "part" | "front" | "angled"; count: number };
+  camera: { to: "start" | "part" | "front" | "angled" | "back" | "pose" | "stay"; count: number; /** Set when an earlier angle is being put back. */ pose?: CameraPose };
 };
 
 export type VisualAction =
@@ -26,8 +26,10 @@ export type VisualAction =
   | { type: "view"; view: ViewId }
   | { type: "method"; methodId: MethodId }
   | { type: "mode"; mode: "2d" | "3d" }
-  | { type: "camera"; to: "front" | "angled" }
-  | { type: "reset" };
+  | { type: "camera"; to: "front" | "angled" | "back" }
+  | { type: "reset" }
+  /** Puts back an earlier state, such as the one before an Ask Ova answer. */
+  | { type: "restore"; state: VisualState; pose?: CameraPose };
 
 export function restingState(methodId: SubjectId): VisualState {
   return {
@@ -113,6 +115,8 @@ export function visualReducer(state: VisualState, action: VisualAction): VisualS
       return switchMode(state, action.mode);
     case "camera":
       return { ...state, camera: moveCamera(state, action.to) };
+    case "restore":
+      return { ...action.state, camera: { to: action.pose ? "pose" : "stay", pose: action.pose, count: state.camera.count + 1 } };
     case "reset":
       return in3d(state) ? { ...rest(state), view: state.view, camera: moveCamera(state, "start") } : rest(state);
   }

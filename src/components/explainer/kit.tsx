@@ -35,6 +35,8 @@ const LINEAR: Record<string, { to: [number, number]; stops: [number, string, num
   silicone: { to: [0.1, 1], stops: [[0, "#FFFFFF"], [0.45, "#F6EFE8"], [1, "#CDBDB1"]] },
   patch: { to: [0.3, 1], stops: [[0, "#FFF6EC"], [1, "#E8CDB6"]] },
   sheath: { to: [0, 1], stops: [[0, "#DCE9E4", 0.9], [0.5, "#F7FBF9", 0.65], [1, "#BFD3CA", 0.9]] },
+  /** Lets a cut block of tissue fade out instead of ending in a straight edge. */
+  edge: { to: [1, 0], stops: [[0, "#F8F2EC", 0], [1, "#F8F2EC", 1]] },
   fluid: { to: [0, 1], stops: [[0, "#F2EFE4"], [1, "#DDD8C4"]] },
 };
 const RADIAL: Record<string, [number, string, number?][]> = {
@@ -175,7 +177,8 @@ export function Flow({ t, path, kind, count, start, gap, travel, s = 1, spread =
     if (u <= 0 || (u >= until && until === 1)) return null;
     const p = path.at(u);
     const off = (scatter(i, 3) - 0.5) * spread, a = ((p.angle + 90) * Math.PI) / 180;
-    const fade = Math.min(1, u * 14, until === 1 ? (1 - u) * 14 : 1);
+    // Fades over a short distance, not a share of the way, so nothing thins out mid-journey.
+    const fade = Math.min(1, (u * path.length) / 16, until === 1 ? ((1 - u) * path.length) / 16 : 1);
     return <Signal key={i} kind={Array.isArray(kind) ? kind[i % kind.length] : kind} x={p.x + Math.cos(a) * off} y={p.y + Math.sin(a) * off} s={s} r={turn ? p.angle : 0} o={fade * o} />;
   });
 }
@@ -184,8 +187,9 @@ export function Flow({ t, path, kind, count, start, gap, travel, s = 1, spread =
 
 export const Vessel = memo(function Vessel({ d, w = 46, cap = "round" }: { d: string; w?: number; cap?: "round" | "butt" }) {
   return (
-    <g fill="none" strokeLinecap={cap} strokeLinejoin="round">
-      <path d={d} stroke="#A65C68" strokeWidth={w} />
+    // Inner layers run a little past a cut end, so two joined vessels show no line.
+    <g fill="none" strokeLinecap={cap === "butt" ? "square" : cap} strokeLinejoin="round">
+      <path d={d} stroke="#A65C68" strokeWidth={w} strokeLinecap={cap} />
       <path d={d} stroke="#CC7F84" strokeWidth={w * 0.88} />
       <path d={d} stroke="#F0CBC6" strokeWidth={w * 0.66} />
       <path d={d} stroke="#F8E0DB" strokeWidth={w * 0.3} opacity=".7" />
@@ -221,7 +225,7 @@ export function Cells({ t, path, count, seconds = 7, size = 1, spread = 16, o = 
         const u = cyclic((i + scatter(i) * 0.6) / count + t / seconds);
         const p = path.at(u), a = ((p.angle + 90) * Math.PI) / 180, off = (scatter(i, 7) - 0.5) * spread;
         return (
-          <g key={i} transform={`translate(${p.x + Math.cos(a) * off} ${p.y + Math.sin(a) * off}) rotate(${p.angle + scatter(i, 2) * 70}) scale(${size})`} opacity={Math.min(1, u * 12, (1 - u) * 12)}>
+          <g key={i} transform={`translate(${p.x + Math.cos(a) * off} ${p.y + Math.sin(a) * off}) rotate(${p.angle + scatter(i, 2) * 70}) scale(${size})`} opacity={Math.min(1, (u * path.length) / 18, ((1 - u) * path.length) / 18)}>
             <ellipse rx="8.5" ry="5.5" fill="#C4606A" />
             <ellipse rx="4" ry="2.2" fill="#D98A8C" />
           </g>
@@ -405,7 +409,7 @@ export function BrainAndOvary({ paint, t, state }: { paint: Paint; t: number; st
 
 /* ---------- Uterus, seen from the front (640-unit drawing) ---------- */
 
-export function Uterus({ paint, lining = 0, tubes = true, ovaries = true, egg, o = 1 }: { paint: Paint; /** 0 usual, 1 thin */ lining?: number; tubes?: boolean | "ghost"; ovaries?: boolean; egg?: ReactNode; o?: number }) {
+export function Uterus({ paint, lining = 0, tubes = 1, ovaries = true, egg, o = 1 }: { paint: Paint; /** 0 usual, 1 thin */ lining?: number; /** 1 whole, 0 only a dotted line where they were */ tubes?: number; ovaries?: boolean; egg?: ReactNode; o?: number }) {
   return (
     <g opacity={o}>
       <UterusBack paint={paint} tubes={tubes} ovaries={ovaries} />
@@ -423,12 +427,12 @@ const Mirror = ({ children }: { children: ReactNode }) => (
   </>
 );
 
-const UterusBack = memo(function UterusBack({ paint, tubes, ovaries }: { paint: Paint; tubes: boolean | "ghost"; ovaries: boolean }) {
+const UterusBack = memo(function UterusBack({ paint, tubes, ovaries }: { paint: Paint; tubes: number; ovaries: boolean }) {
   return (
     <g>
-      {tubes === true && (
+      {tubes > 0 && (
         <Mirror>
-          <g fill="none" strokeLinecap="round">
+          <g fill="none" strokeLinecap="round" opacity={tubes < 1 ? tubes : undefined}>
             <path d={FIMBRIAE} stroke="#CF8F8A" strokeWidth="8.5" />
             <path d={TUBE} stroke="#BE7F7A" strokeWidth="21" />
             <path d={TUBE} stroke="#E3ADA6" strokeWidth="18" />
@@ -437,9 +441,9 @@ const UterusBack = memo(function UterusBack({ paint, tubes, ovaries }: { paint: 
           </g>
         </Mirror>
       )}
-      {tubes === "ghost" && (
+      {tubes < 1 && (
         <Mirror>
-          <path d={TUBE} fill="none" stroke="#C98983" strokeWidth="2" strokeDasharray="4 7" strokeLinecap="round" />
+          <path opacity={1 - tubes} d={TUBE} fill="none" stroke="#C98983" strokeWidth="2" strokeDasharray="4 7" strokeLinecap="round" />
         </Mirror>
       )}
       {ovaries && (
@@ -526,7 +530,13 @@ export function Mucus({ t, thickens, sperm = 12, from = 0, paint }: { t: number;
 /* ---------- Skin in section ---------- */
 
 export const CAPILLARY: Pt[] = [[240, 470], [262, 400], [270, 330], [300, 286], [338, 300], [350, 356], [392, 330], [416, 282], [452, 290], [466, 352], [498, 400], [520, 470]];
-export const SKIN_VESSEL = route([[-60, 486], [120, 478], [300, 488], [480, 478], [640, 482], [860, 470], [1060, 470], [1240, 470]]);
+/** Where the brain-and-ovary picture sits, further along the same vessel. */
+export const NEXT = 1040;
+/** Where the local vessel meets that picture. Drawn past it, so no gap shows. */
+export const JOIN: Pt = [NEXT - 60, 470];
+const PAST: Pt = [NEXT - 44, 469.5];
+export const SKIN_VESSEL = route([[-60, 486], [120, 478], [300, 488], [480, 478], [640, 482], [860, 470], JOIN, PAST]);
+export const pastJoin = (points: Pt[]) => route([...points, PAST]);
 
 /** A block of skin: surface, outer layer, inner layer with vessels, and fat. */
 export const Skin = memo(function Skin({ paint, right = 800, fat = true }: { paint: Paint; right?: number; fat?: boolean }) {

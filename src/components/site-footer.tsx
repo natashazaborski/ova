@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CareLinks } from "./care-links";
+import { ClinicLink } from "./clinic/clinic-link";
 
 const LINKS = [
   { href: "/birth-controls", label: "All methods" },
@@ -11,7 +12,7 @@ const LINKS = [
 
 export function SiteFooter() {
   return (
-    <footer data-print="hide" className="mt-20 border-t border-rule bg-surface">
+    <footer data-site-chrome data-print="hide" className="mt-20 border-t border-rule bg-surface">
       <div className="wrap grid gap-10 py-12 md:grid-cols-3">
         <div>
           <p className="font-display text-3xl leading-none text-primary">Ova</p>
@@ -28,6 +29,9 @@ export function SiteFooter() {
                 </Link>
               </li>
             ))}
+            <li>
+              <ClinicLink className="inline-flex min-h-11 items-center hover:underline" />
+            </li>
           </ul>
         </nav>
         <div>

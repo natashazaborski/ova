@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { MethodArt } from "@/components/art/method-art";
+import { AskHere, AskPage } from "@/components/ask/ask-here";
 import { DraftBadge, Unpublished } from "@/components/content-status";
 import { GuideBar, GuideBarFromUrl } from "@/components/guide-bar";
 import { Icon } from "@/components/icons";
@@ -16,7 +17,9 @@ import { getAnnualMeasures } from "@/lib/content/comparison";
 import { compareHref, isMethodId, METHOD_IDS, type MethodId } from "@/lib/content/ids";
 import { getExplainerCaptions, getLibrary } from "@/lib/content/library";
 import { resolveTargets } from "@/lib/content/passages";
-import { getMethod, getSharedGuidance, getTermsUsedBy, type SharedKey } from "@/lib/content/selectors";
+import { getMethod, getSharedGuidance, getTermsUsedBy } from "@/lib/content/selectors";
+import { SHARED_FOR } from "@/lib/content/shared-for";
+import type { TopicId } from "@/lib/ask/types";
 import { stripBullet } from "@/lib/content/text";
 import { resolveExplainersFor } from "@/lib/explainer/captions";
 
@@ -32,19 +35,6 @@ export async function generateMetadata({ params }: PageProps<"/birth-controls/[i
   const method = getLibrary()?.library.methods.find((m) => m.id === id);
   return { title: method?.displayDraft.title ?? "Birth control guide" };
 }
-
-/** Shared paragraphs that name this method in Keea's text. */
-const SHARED_FOR: Partial<Record<MethodId, SharedKey[]>> = {
-  "combined-pill": ["missedUse", "medicines"],
-  patch: ["missedUse", "medicines"],
-  ring: ["missedUse", "medicines"],
-  shot: ["missedUse", "medicines"],
-  "mini-pill": ["missedUse", "medicines"],
-  implant: ["medicines"],
-  emergency: ["medicines"],
-  "hormonal-iud": ["medicines"],
-  "copper-iud": ["medicines"],
-};
 
 const NEIGHBOUR: Partial<Record<MethodId, MethodId>> = {
   "copper-iud": "hormonal-iud",
@@ -87,15 +77,16 @@ export default async function MethodPage({ params }: PageProps<"/birth-controls/
 
   return (
     <VisualProvider methodId={id} title={title} targets={resolveTargets(method)} explainers={resolveExplainersFor(id, getExplainerCaptions(), library)} isDraft={stage === "draft"}>
+      <AskPage kind="guide" methods={[{ id, title }]} back="Back to reading" />
       <Suspense fallback={<GuideBar sections={sections} />}>
         <GuideBarFromUrl sections={sections} />
       </Suspense>
-      <article className="lg:grid lg:grid-cols-[minmax(0,43fr)_minmax(0,57fr)]">
+      <article data-ask-method={id} className="lg:grid lg:grid-cols-[minmax(0,43fr)_minmax(0,57fr)]">
         <GuideStage />
 
         <div className="min-w-0 px-[16px] pb-8 md:px-[24px] lg:px-[clamp(40px,5vw,88px)]">
           <div className="mx-auto max-w-[43rem] lg:mx-0">
-            <header id={at("overview")} className="pt-6 md:pt-10 lg:flex lg:min-h-[calc(100dvh-var(--header-height)-49px)] lg:flex-col lg:justify-center lg:py-8">
+            <header id={at("overview")} data-ask-topic="what" className="pt-6 md:pt-10 lg:flex lg:min-h-[calc(100dvh-var(--header-height)-49px)] lg:flex-col lg:justify-center lg:py-8">
               <div>
                 <DraftBadge stage={stage} />
               </div>
@@ -122,18 +113,19 @@ export default async function MethodPage({ params }: PageProps<"/birth-controls/
                 <a href={`#${at("help")}`} className="link-action text-warning">
                   <Icon name="alert" /> When to get help
                 </a>
+                <AskHere id={at("ask-overview")} topic="what" label={title} methodId={id} className="has-[[data-ask-panel]]:w-full" />
               </div>
             </header>
 
             <div className="mt-16 space-y-20 lg:mt-10 lg:space-y-28">
-              <Section id={at("how")} title="How it works">
+              <Section id={at("how")} title="How it works" ask={{ methodId: id, topic: "how" }}>
                 <NarrowFigure />
                 {narrative("How it works", "text-[1.1875rem] leading-[1.65]")}
                 <ShowTargets section="how" />
                 <Deeper>{narrative("What happens in your body")}</Deeper>
               </Section>
 
-              <Section id={at("cycle")} title="Changes to your cycle">
+              <Section id={at("cycle")} title="Changes to your cycle" ask={{ methodId: id, topic: "periods" }}>
                 <p className="font-display text-[min(2.25rem,9vw)] leading-[1.15] text-primary">{simple.sections["Effect on your cycle"]}</p>
                 <h3 className="mt-7 mb-2 text-lg font-semibold">Why side effects happen</h3>
                 {narrative("Why side effects happen", "text-[1.1875rem] leading-[1.65]")}
@@ -152,7 +144,7 @@ export default async function MethodPage({ params }: PageProps<"/birth-controls/
                 <p className="mt-3 text-[1.1875rem] leading-[1.6] font-medium">{getSharedGuidance(library, "emergency")}</p>
               </section>
 
-              <Section id={at("know")} title="Good to know">
+              <Section id={at("know")} title="Good to know" ask={{ methodId: id, topic: "sideEffects" }}>
                 <WarningList markdown={simple.sections["Good to know (warnings)"]} />
                 {SHARED_FOR[id]?.map((key) => (
                   <p key={key} className="mt-5">
@@ -164,11 +156,11 @@ export default async function MethodPage({ params }: PageProps<"/birth-controls/
                 </Deeper>
               </Section>
 
-              <Section id={at("check")} title="Who should check first">
+              <Section id={at("check")} title="Who should check first" ask={{ methodId: id, topic: "eligibility" }}>
                 <Conditions markdown={simple.sections["Who should check first"]} />
               </Section>
 
-              <Section id={at("numbers")} title="The numbers">
+              <Section id={at("numbers")} title="The numbers" ask={{ methodId: id, topic: "effectiveness" }}>
                 {measures ? (
                   <div className="mb-8">
                     <MeasureList measures={measures} />
@@ -209,13 +201,14 @@ export default async function MethodPage({ params }: PageProps<"/birth-controls/
   );
 }
 
-function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+function Section({ id, title, ask, children }: { id: string; title: string; ask?: { methodId: MethodId; topic: TopicId }; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`}>
+    <section id={id} data-ask-topic={ask?.topic} aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="title-section mb-4">
         {title}
       </h2>
       {children}
+      {ask && <AskHere id={`${id}-ask`} topic={ask.topic} label={title} methodId={ask.methodId} className="mt-3" />}
     </section>
   );
 }

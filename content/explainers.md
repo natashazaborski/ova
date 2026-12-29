@@ -7,6 +7,8 @@
 - **Captions and descriptions:** `content/drafts/Ova-Explainer-Captions.json`. Git ignores that folder, so share the file with Keea directly and keep a copy.
 - **Sources:** every step quotes a sentence in Keea's guide. The tests and the page fail if the sentence is not there.
 
+Phase 08 changed several drawings. Open questions for the reviewer are in `content/review-queue.md`.
+
 ## Coverage
 
 | Guide | Version | Scene ID | Seconds | Opens with | Mechanism shown |

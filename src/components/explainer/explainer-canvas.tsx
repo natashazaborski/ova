@@ -9,6 +9,8 @@ import { SCENES } from "@/components/explainer/scenes";
 import { useClockTime } from "./use-explainer";
 
 const cache = new Map<string, Scene>();
+/** A stalled download should not say "Loading…" for ever. */
+const PATIENCE = 8000;
 type Loaded = { id: string; scene: Scene | null; failed: boolean };
 
 function useScene(id: ExplainerContent["sceneId"], attempt: number): Loaded {
@@ -24,7 +26,12 @@ function useScene(id: ExplainerContent["sceneId"], attempt: number): Loaded {
       },
       () => setLoaded({ id, scene: null, failed: true }),
     );
-    return latest.cancel;
+    // If the drawing arrives after this, it still replaces the message.
+    const slow = window.setTimeout(() => !cache.has(id) && setLoaded({ id, scene: null, failed: true }), PATIENCE);
+    return () => {
+      window.clearTimeout(slow);
+      latest.cancel();
+    };
   }, [id, latest, attempt]);
   // Never show one method's picture under another method's name.
   return loaded.id === id ? loaded : { id, scene: cache.get(id) ?? null, failed: false };
@@ -38,12 +45,9 @@ export const ExplainerCanvas = memo(function ExplainerCanvas({ explainer, clock 
   const [attempt, setAttempt] = useState(0);
   const { scene, failed } = useScene(explainer.sceneId, attempt);
   const uid = useId().replace(/[^\w-]/g, "");
-  const [now, next] = useMemo(
-    () => ["a", "b"].map((layer): Paint => ({ id: (name) => `${uid}${layer}-${name}`, url: (name) => `url(#${uid}${layer}-${name})` })),
-    [uid],
-  );
+  const paint = useMemo((): Paint => ({ id: (name) => `${uid}-${name}`, url: (name) => `url(#${uid}-${name})` }), [uid]);
   const time = useClockTime(clock);
-  const melt = ExplainerClock.melt(time, explainer.duration);
+  const fade = ExplainerClock.fade(time, explainer.duration);
 
   if (!scene) {
     return (
@@ -62,22 +66,20 @@ export const ExplainerCanvas = memo(function ExplainerCanvas({ explainer, clock 
     );
   }
 
-  const frame = scene(Math.min(time, explainer.duration + 0.8), now);
-  const start = melt > 0 ? scene(0, next) : null;
+  const opening = fade.end === 0;
+  const { art, labels } = scene(opening ? 0 : Math.min(time, explainer.duration), paint);
+  const strength = opening ? fade.start : fade.end;
   return (
     <>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={explainer.description} className="absolute inset-0 size-full" data-scene={explainer.sceneId}>
-        <Paints paint={now} />
-        {start && <Paints paint={next} />}
-        <g opacity={start ? 1 - melt : undefined}>{frame.art}</g>
-        {/* The end melts into the start. Nothing is ever played backwards. */}
-        {start && <g opacity={melt}>{start.art}</g>}
+        <Paints paint={paint} />
+        {/* The end clears before the start appears. Nothing is ever played backwards. */}
+        <g opacity={strength < 1 ? strength : undefined}>{art}</g>
       </svg>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        {frame.labels.map((l, i) => (
-          <SceneLabel key={i} label={l} strength={1 - melt} />
+        {labels.map((l, i) => (
+          <SceneLabel key={i} label={l} strength={strength} />
         ))}
-        {start?.labels.map((l, i) => <SceneLabel key={`next-${i}`} label={l} strength={melt} />)}
       </div>
     </>
   );

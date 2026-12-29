@@ -8,3 +8,6 @@ export function poseMemory(key: string): PoseMemory {
   if (!memory) poses.set(key, (memory = {}));
   return memory;
 }
+
+/** Forgets every angle, when a shared device changes hands. */
+export const forgetPoses = () => poses.clear();

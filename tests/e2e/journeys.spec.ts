@@ -110,7 +110,6 @@ const INTENTS: [string, RegExp, string][] = [
   ["I’m currently using birth control.", /goal=using/, "Which method are you using?"],
   ["I want to compare my options.", /\/compare/, "Which two would you like to see side by side?"],
   ["I’m preparing for an appointment.", /\/appointment/, "Questions for your visit"],
-  ["I have a specific question.", /\/search/, "What would you like to ask?"],
   ["Other", /\/explore/, "What would help right now?"],
 ];
 
@@ -120,8 +119,12 @@ test("all six starting choices work", async ({ page }) => {
     await page.getByRole("link", { name: choice, exact: true }).click();
     await expect(page).toHaveURL(url);
     await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
-    if (choice.includes("specific question")) await expect(page.getByLabel("Search Ova", { exact: true }).and(page.locator("input"))).toBeFocused();
   }
+  // The sixth opens the question box right there.
+  await page.goto("/");
+  await page.getByRole("link", { name: "I have a specific question.", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Your question" })).toBeFocused();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("all 11 guides open from the catalogue links", async ({ page }) => {

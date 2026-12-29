@@ -32,11 +32,11 @@ const BODY_SPOTS: Partial<Record<TargetId, { at: Point; label: Point }>> = {
   ovary: { at: { x: 512, y: 270 }, label: { x: 530, y: 396 } },
   tube: { at: { x: 160, y: 128 }, label: { x: 128, y: 46 } },
   uterus: { at: { x: 322, y: 160 }, label: { x: 330, y: 46 } },
-  lining: { at: { x: 267, y: 236 }, label: { x: 112, y: 440 } },
+  lining: { at: { x: 267, y: 236 }, label: { x: 112, y: 464 } },
   cervix: { at: { x: 321, y: 374 }, label: { x: 516, y: 500 } },
   // The person faces the viewer, so their left is on the right.
   "ovary-left": { at: { x: 512, y: 270 }, label: { x: 540, y: 396 } },
-  "ovary-right": { at: { x: 128, y: 270 }, label: { x: 96, y: 366 } },
+  "ovary-right": { at: { x: 128, y: 270 }, label: { x: 96, y: 362 } },
   "tube-left": { at: { x: 480, y: 128 }, label: { x: 520, y: 46 } },
   "tube-right": { at: { x: 160, y: 128 }, label: { x: 116, y: 46 } },
   vagina: { at: { x: 279, y: 470 }, label: { x: 120, y: 560 } },

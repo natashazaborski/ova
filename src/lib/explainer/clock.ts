@@ -1,5 +1,4 @@
-/** Time the last frame takes to melt back into the first. */
-export const DISSOLVE = 0.8;
+import { DISSOLVE, REST } from "./steps";
 
 type Environment = {
   now: () => number;
@@ -16,9 +15,19 @@ const browser: Environment = {
 /** Only one figure may move at a time. Starting one stops the other. */
 let running: ExplainerClock | null = null;
 export const runningClock = () => running;
+const watchers = new Set<() => void>();
+/** Tells the page when any figure starts or stops. */
+export const watchRunning = (watcher: () => void) => {
+  watchers.add(watcher);
+  return () => void watchers.delete(watcher);
+};
+const nowRunning = (clock: ExplainerClock | null) => {
+  running = clock;
+  watchers.forEach((w) => w());
+};
 const take = (clock: ExplainerClock) => {
   if (running && running !== clock) running.pause();
-  running = clock;
+  nowRunning(clock);
 };
 
 /**
@@ -29,8 +38,16 @@ export class ExplainerClock {
   time = 0;
   playing = false;
   loop = true;
+  /** With sound, one telling is enough: it ends instead of talking in circles. */
+  once = false;
+  /** Slows the story down while a longer sentence is being read aloud. */
+  rate = 1;
+  /** Holds here, still moving nothing, until the voice has finished. */
+  waitAt: number | null = null;
   /** Set when a step was picked while still: shown at `at`, played from `from`. */
   private parked: { at: number; from: number } | null = null;
+  /** Set while one step plays alone. It stops there. */
+  private until: number | null = null;
   private frame = 0;
   private last = 0;
   private listeners = new Set<() => void>();
@@ -50,6 +67,7 @@ export class ExplainerClock {
   }
 
   play = () => {
+    this.until = null;
     if (this.playing) return;
     take(this);
     if (this.parked) this.time = this.parked.from;
@@ -61,11 +79,20 @@ export class ExplainerClock {
     this.tell();
   };
 
+  /** Plays one step, then rests on its last frame. */
+  playPart = (from: number, end: number) => {
+    this.pause();
+    this.seek(from);
+    this.play();
+    this.until = end;
+  };
+
   pause = () => {
+    this.until = null;
     if (!this.playing) return;
     this.playing = false;
     this.env.cancel(this.frame);
-    if (running === this) running = null;
+    if (running === this) nowRunning(null);
     // Never rest on a half-melted frame.
     this.time = Math.min(this.time, this.duration);
     this.tell();
@@ -102,20 +129,36 @@ export class ExplainerClock {
     if (!this.playing) return;
     const now = this.env.now();
     // A long gap means the page was busy, not that the story moved on.
-    this.time += Math.min(0.25, Math.max(0, now - this.last));
+    this.time += Math.min(0.25, Math.max(0, now - this.last)) * this.rate;
     this.last = now;
-    if (!this.loop && this.time >= this.duration) {
+    if (this.waitAt !== null && this.time >= this.waitAt - 0.01) {
+      this.time = this.waitAt - 0.01;
+      this.tell();
+      this.frame = this.env.request(this.tick);
+      return;
+    }
+    if (this.until !== null && this.time >= this.until) {
+      // Just inside the step, so it stays the current one.
+      this.time = this.until - 0.01;
+      this.pause();
+      return;
+    }
+    if ((!this.loop || this.once) && this.time >= this.duration) {
       this.time = this.duration;
       this.pause();
       return;
     }
-    this.time %= this.duration + DISSOLVE;
+    this.time %= this.duration + REST + DISSOLVE;
     this.tell();
     this.frame = this.env.request(this.tick);
   };
 
-  /** Where the end is melting into the start, from 0 to 1. */
-  static melt(time: number, duration: number) {
-    return Math.min(1, Math.max(0, (time - duration) / DISSOLVE));
+  /**
+   * How strongly the end and the start are drawn. One leaves before the other
+   * arrives, so two pictures are never laid over each other.
+   */
+  static fade(time: number, duration: number): { end: number; start: number } {
+    const k = Math.min(1, Math.max(0, (time - duration - REST) / DISSOLVE));
+    return { end: Math.max(0, 1 - k * 2), start: Math.max(0, k * 2 - 1) };
   }
 }

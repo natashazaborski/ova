@@ -4,10 +4,11 @@ import { METHOD_IDS } from "@/lib/content/ids";
 import { parseLibrary } from "@/lib/content/schema";
 import { runExplainerAction } from "@/lib/explainer/actions";
 import { captionsSchema, resolveAll } from "@/lib/explainer/captions";
-import { DISSOLVE, ExplainerClock, runningClock } from "@/lib/explainer/clock";
+import { ExplainerClock, runningClock } from "@/lib/explainer/clock";
 import { camera, route, tweenPath } from "@/lib/explainer/motion";
 import { EXPLAINERS, explainersFor } from "@/lib/explainer/registry";
-import { ANCHORS, matchingStep, stepAt } from "@/lib/explainer/steps";
+import { narrate } from "@/lib/explainer/narration";
+import { ANCHORS, DISSOLVE, matchingStep, REST, stepAt } from "@/lib/explainer/steps";
 import { findTarget } from "@/lib/visual/registry";
 import { SCENES as MODELS } from "@/lib/viewer/manifest";
 
@@ -92,8 +93,9 @@ describe("the clock", () => {
     expect(clock.time).toBeCloseTo(4);
     run(6.4);
     expect(clock.time).toBeGreaterThan(10);
-    expect(ExplainerClock.melt(clock.time, 10)).toBeGreaterThan(0);
-    run(DISSOLVE);
+    // The last picture rests first, so its words can be read.
+    expect(ExplainerClock.fade(clock.time, 10)).toEqual({ end: 1, start: 0 });
+    run(REST + DISSOLVE);
     expect(clock.time).toBeLessThan(1);
     clock.setLoop(false);
     run(12);
@@ -101,6 +103,17 @@ describe("the clock", () => {
     clock.play();
     expect(clock.time).toBe(0);
     clock.pause();
+  });
+
+  it("never shows the end and the start together", () => {
+    const at = (t: number) => ExplainerClock.fade(10 + REST + t, 10);
+    expect(at(DISSOLVE * 0.25).end).toBeCloseTo(0.5);
+    expect(at(DISSOLVE * 0.75).start).toBeCloseTo(0.5);
+    for (let t = 0; t <= DISSOLVE; t += 0.05) expect(Math.min(at(t).end, at(t).start)).toBe(0);
+    // The words change with the picture, not before it.
+    const { steps, duration } = EXPLAINERS[0];
+    expect(stepAt(steps, duration + REST + DISSOLVE * 0.4)).toBe(steps.length - 1);
+    expect(stepAt(steps, duration + REST + DISSOLVE * 0.6)).toBe(0);
   });
 
   it("resumes where it was paused and never rests mid-dissolve", () => {
@@ -183,5 +196,60 @@ describe.skipIf(!existsSync(LIBRARY) || !existsSync(CAPTIONS))("draft captions",
       for (const s of e.text) expect(s.passages.length, `${e.id}/${s.id}`).toBeGreaterThan(0);
     }
     expect([captions.status, captions.reviewedBy]).toEqual(["draft", null]);
+  });
+});
+
+describe("sound", () => {
+  const steps = [{ id: "a", anchor: null, start: 0, end: 3, still: 2 }, { id: "b", anchor: null, start: 3, end: 6, still: 5 }];
+  const words = ["One short line.", "A much longer line that a voice needs quite a few seconds to finish saying out loud."];
+  function setup() {
+    const made = makeClock(6), said: string[] = [];
+    let done: (() => void) | undefined, stops = 0;
+    const voice = { read: (parts: string[], end?: () => void) => (said.push(...parts), void (done = end)), stop: () => void (stops += 1) };
+    const leave = narrate(made.clock, steps, words, voice);
+    return { ...made, said, leave, finish: () => done?.(), stops: () => stops };
+  }
+
+  it("says each caption word for word, and waits for the voice", () => {
+    const { clock, run, said, finish } = setup();
+    expect(said).toEqual([]);
+    clock.play();
+    expect(said).toEqual([words[0]]);
+    run(12);
+    expect(clock.time).toBeCloseTo(2.99);
+    expect(clock.playing).toBe(true);
+    finish();
+    run(0.2);
+    expect(said).toEqual(words);
+    // A long line slows the picture instead of leaving it behind.
+    expect(clock.rate).toBeLessThan(0.8);
+    run(20);
+    expect(clock.time).toBeCloseTo(5.99);
+  });
+
+  it("tells the story once, even when looping is on", () => {
+    const { clock, run, finish } = setup();
+    clock.play();
+    for (const seconds of [4, 1, 12]) {
+      run(seconds);
+      finish();
+    }
+    run(5);
+    expect([clock.playing, clock.time, clock.loop]).toEqual([false, 6, true]);
+  });
+
+  it("goes quiet on pause, starts the line again on play, and lets go when turned off", () => {
+    const { clock, run, said, stops, leave } = setup();
+    clock.play();
+    run(1);
+    clock.pause();
+    expect(stops()).toBe(1);
+    clock.play();
+    expect(said).toEqual([words[0], words[0]]);
+    clock.seek(4);
+    expect(said.at(-1)).toBe(words[1]);
+    leave();
+    expect([clock.once, clock.rate, clock.waitAt]).toEqual([false, 1, null]);
+    clock.pause();
   });
 });

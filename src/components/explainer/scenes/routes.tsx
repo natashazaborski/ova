@@ -61,7 +61,7 @@ function condom(t: number, paint: Paint, internal: boolean) {
             )}
             {Array.from({ length: 13 }, (_, i) => {
               const row = (scatter(i, 3) - 0.5) * (internal ? 78 : 54), lead = 26 + scatter(i, 4) * (internal ? 210 : 170);
-              const nose = Math.min(front - 12, tip - (internal ? 26 : 16)) - lead * (1 - 0.72 * seg(t, 6.2, 9));
+              const nose = Math.min(front - 12, tip - (internal ? 26 : 16)) - lead * (1 - 0.5 * seg(t, 6.2, 9));
               return <Sperm key={i} x={nose} y={300 + row * (internal ? 1 : 1 - 0.45 * clamp01((nose - tip + 60) / 60)) + Math.sin(t * 2 + i) * 2} t={t} i={i} angle={Math.sin(t * 1.5 + i * 2) * 14} vigour={0.95} s={0.62} o={seg(t, 4.9 + scatter(i, 5) * 0.8, 5.6 + scatter(i, 5) * 0.8)} />;
             })}
           </g>
@@ -95,7 +95,7 @@ function condom(t: number, paint: Paint, internal: boolean) {
       label(internal ? "Internal condom" : "External condom", at(internal ? 250 : 240, 0).x, at(0, 146).y, pulse(t, -1, -0.5, 4.3, 4.8)),
       label("Fluid stays inside", at(330, 0).x, at(0, 424).y, pulse(t, 6.4, 6.9, 9.2, 9.6)),
       label("Cervix", at(556, 0).x, at(0, 208).y, pulse(t, 6.8, 7.3, 9.2, 9.6)),
-      label("Ovary carries on", 340, 128, pulse(t, 11.2, 11.7, 13.8, 14.2)),
+      label("Ovary carries on", 322, 128, pulse(t, 11.2, 11.7, 13.8, 14.2)),
       label("Barrier in place", at(260, 0).x, at(0, 462).y, pulse(t, 10.6, 11.1, 13.8, 14.2)),
     ],
   };
@@ -107,8 +107,13 @@ export const condomInternal: Scene = (t, paint) => condom(t, paint, true);
 
 const eggOut = route([[520, 250], [542, 234], [553, 212], [557, 184], [542, 160], [512, 143], [484, 139]]);
 const eggLost = route([[520, 250], [540, 236], [552, 224], [558, 218]]);
-const climb = Array.from({ length: 8 }, (_, i) => route([[320 + (scatter(i, 2) - 0.5) * 6, 420], [320, 350], [320 + (scatter(i, 4) - 0.2) * 16, 280], [340 + scatter(i, 5) * 12, 226], [370, 200], [388 + scatter(i, 6) * 6, 190]]));
-const onward = climb.map((_, i) => route([[386, 191], [404, 176], [420, 161], [434 - scatter(i, 7) * 14, 152 + scatter(i, 8) * 8]]));
+const climb = Array.from({ length: 8 }, (_, i) => route([[320 + (scatter(i, 2) - 0.5) * 6, 420], [320, 350], [320 + (scatter(i, 4) - 0.2) * 16, 280], [338 + scatter(i, 5) * 10, 236], [356, 214], [374, 202]]));
+const onward = climb.map((_, i) => route([[374, 202], [394, 185], [412, 170], [438 - i * 4.2, 149 + i * 2.4 + (i % 2 ? 2.4 : -2.4)]]));
+/** With no tube, they stop inside the uterus, spread out so each can be seen. */
+const waiting = climb.map((_, i) => route([[320 + (scatter(i, 2) - 0.5) * 6, 420], [320, 350], [322, 290], [328 + scatter(i, 5) * 14, 250], [318 + i * 5.6, 222 + scatter(i, 9) * 20 - i * 1.6]]));
+
+/** From the corner of the uterus to the tube. */
+const OPENING = "M372 203C386 192 396 183 412 170";
 
 const Closed = memo(function Closed({ flip }: { flip?: boolean }) {
   return (
@@ -143,17 +148,15 @@ function tubal(t: number, paint: Paint, removed: boolean) {
       <>
         <Cam t={t} keys={keys}>
           {removed ? (
-            <>
-              <g opacity={1 - mark}>
-                <Uterus paint={paint} />
-              </g>
-              <g opacity={mark}>
-                <Uterus paint={paint} tubes="ghost" />
-              </g>
-            </>
+            <Uterus paint={paint} tubes={1 - mark} />
           ) : (
             <>
               <Uterus paint={paint} />
+              {/* The tube's opening runs through the wall, so nothing seems to cross solid tissue. */}
+              <g fill="none" strokeLinecap="round" opacity={seg(t, 3.2, 4.4)}>
+                <path d={OPENING} stroke="#BE7F7A" strokeWidth="13" />
+                <path d={OPENING} stroke="#F6DEDA" strokeWidth="9" />
+              </g>
               <g opacity={mark}>
                 <Closed />
                 <Closed flip />
@@ -162,7 +165,7 @@ function tubal(t: number, paint: Paint, removed: boolean) {
           )}
           {climb.map((way, i) => {
             const u = seg(t, 3 + i * 0.22, 6.6 + i * 0.22), more = removed ? 0 : seg(t, 6.4 + i * 0.22, 8 + i * 0.2);
-            const p = more > 0 ? onward[i].at(more) : way.at(u);
+            const p = removed ? waiting[i].at(u) : more > 0 ? onward[i].at(more) : way.at(u);
             const halted = removed ? seg(t, 6.8 + i * 0.2, 7.6 + i * 0.2) : seg(t, 7.9 + i * 0.15, 8.6 + i * 0.15);
             return <Sperm key={i} x={p.x} y={p.y + Math.sin(t * 2 + i) * 1.2} t={t} i={i} angle={p.angle} vigour={1 - halted * 0.45} s={0.24} o={Math.min(1, u * 8)} />;
           })}
@@ -179,7 +182,7 @@ function tubal(t: number, paint: Paint, removed: boolean) {
       label(removed ? "Both tubes removed" : "Both tubes closed", 400, 54, pulse(t, 1.6, 2.1, 3.6, 4.1)),
       label("Fallopian tubes", 400, 54, 1 - seg(t, 0.8, 1.3)),
       label("Egg", at(e.x, 0).x + (removed ? 70 : 0), at(0, e.y).y - (removed ? 40 : 62), pulse(t, 5.4, 5.9, 9.3, 9.7)),
-      label("Sperm", at(384, 0).x - 40, at(0, 214).y + 36, pulse(t, 6.6, 7.1, 9.3, 9.7)),
+      label("Sperm", at(384, 0).x - 40, at(0, 214).y + (removed ? 118 : 36), pulse(t, 6.6, 7.1, 9.3, 9.7)),
       label("Ovary carries on", 606, 588, pulse(t, 11.3, 11.8, 14, 14.4)),
     ],
   };
@@ -198,7 +201,7 @@ function Example({ t, paint, start, pillAt, works, ulipristal }: { t: number; pa
   const passed = now > pillAt ? 1 : 0;
   const delay = works ? seg(t, start + 1.4 + (6.2 * (pillAt - LINE.from)) / 550 + 0.4, start + 1.4 + (6.2 * (pillAt - LINE.from)) / 550 + 2) : 0;
   const eggAt = lerp(due, 676, delay);
-  const lh = clamp01((now - rise) / 60) * (works ? 1 - delay * 0.9 : 1);
+  const lh = clamp01((now - rise) / 60) * (works ? 1 - delay : 1);
   const release = works ? 0 : clamp01((now - due) / 90);
   const growth = lerp(0.72, 0.95, clamp01((now - LINE.from) / 300));
   const old = seg(t, start + 5, start + 8.4);
@@ -240,12 +243,12 @@ function Example({ t, paint, start, pillAt, works, ulipristal }: { t: number; pa
 }
 
 function emergencyPill(t: number, paint: Paint, ulipristal: boolean) {
-  const swap = seg(t, 10, 10.8), pillAt = ulipristal ? 436 : 268, late = ulipristal ? 616 : 470;
+  const out = seg(t, 9.6, 10.05), swap = seg(t, 10.1, 10.6), pillAt = ulipristal ? 436 : 268, late = ulipristal ? 616 : 470;
   return {
     art: (
       <>
-        {swap < 1 && (
-          <g opacity={1 - swap}>
+        {out < 1 && (
+          <g opacity={1 - out}>
             <Example t={t} paint={paint} start={0} pillAt={pillAt} works ulipristal={ulipristal} />
           </g>
         )}
@@ -260,9 +263,10 @@ function emergencyPill(t: number, paint: Paint, ulipristal: boolean) {
       label("Pill taken", pillAt, 574, pulse(t, 0.9, 1.4, 6.6, 7.1)),
       label("Sperm waiting", 628, 116, 1 - seg(t, 1.7, 2.2)),
       label("LH rise", 470, 472, pulse(t, 1.7, 2.2, 6.4, 6.9)),
-      label("Egg stays for now", 300, 424, pulse(t, 7, 7.5, 9.8, 10.2)),
-      label("Release moves later", 640, 574, pulse(t, 7.2, 7.7, 9.8, 10.2)),
+      label("Egg stays for now", 300, 424, pulse(t, 7, 7.5, 9.4, 9.8)),
+      label("Release moves later", 640, 574, pulse(t, 7.2, 7.7, 9.4, 9.8)),
       label(ulipristal ? "Pill taken after release" : "Pill taken after the rise", late - 20, 574, pulse(t, 11, 11.5, 14.6, 15)),
+      label("A different example", 300, 424, pulse(t, 10.4, 10.8, 14.6, 15)),
       label("Egg released", 566, 206, pulse(t, 12.9, 13.4, 14.6, 15)),
     ],
   };

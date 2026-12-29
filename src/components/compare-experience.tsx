@@ -2,18 +2,23 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
-import { compareHref } from "@/lib/content/ids";
+import { compareHref, type MethodId } from "@/lib/content/ids";
 import type { ExplainerContent } from "@/lib/explainer/captions";
 import type { ResolvedTarget } from "@/lib/content/passages";
 import type { MethodCard } from "@/lib/content/selectors";
 import { stripBullet } from "@/lib/content/text";
-import { has3d } from "@/lib/viewer/manifest";
-import { findExtra, VISUALS, type TopicId } from "@/lib/visual/registry";
+import { findPart, has3d } from "@/lib/viewer/manifest";
+import { findExtra, findTarget, VISUALS, type TopicId } from "@/lib/visual/registry";
 import { initialComparison, visualReducer } from "@/lib/visual/state";
+import type { AskFigure } from "./ask/ask-types";
+import { AskHere, AskPage, useAskFigure } from "./ask/ask-here";
+import { orderState, saveState, sceneOf } from "./ask/figure-scene";
+import { useAsk } from "./ask/ask-provider";
 import { MethodArt } from "./art/method-art";
 import { CompareMemory, GuideLink } from "./compare-memory";
 import { CompareExplainer, type ExplainerPlace } from "./explainer/compare-explainer";
 import { Icon } from "./icons";
+import { Segmented } from "./segmented";
 import { Deeper, Inline, RichText } from "./rich-text";
 import { ModelViewer, ModeSwitch } from "./viewer/model-viewer";
 import { illustrationNote } from "./visual/figure-panel";
@@ -87,6 +92,36 @@ export function CompareExperience({ a, b, isDraft, topic, show, mode, who, how, 
     dispatch(action);
   };
 
+  // Ask Ova moves this stage through the same reducer as the buttons.
+  const { note } = useAsk();
+  const stage = useRef<HTMLDivElement>(null);
+  const onPair = (id: unknown) => id === a.card.id || id === b.card.id;
+  const figure: AskFigure = {
+    key: `difference:${pair}`,
+    element: () => stage.current,
+    fit: (action) => (action.type === "figure" && action.methodId !== "cycle" && onPair(action.methodId) && findTarget(action.methodId, action.targetId) ? (state.mode !== "3d" || (state.methodId === action.methodId && findPart(action.methodId, action.targetId)?.views.includes(state.view)) ? "now" : "switch") : null),
+    show: (action) => {
+      if (action.type !== "figure" || action.methodId === "cycle" || !action.targetId) return;
+      act({ type: "method", methodId: action.methodId });
+      act({ type: "focus", targetId: action.targetId });
+    },
+    solid: (action) => {
+      if (action.type !== "figure" || action.methodId === "cycle" || !action.solid || !isDraft || !has3d(action.methodId) || !onPair(action.methodId)) return null;
+      const { methodId, solid: part } = action;
+      if (state.mode === "3d" && state.methodId === methodId && state.targetId === part) return null;
+      return () => {
+        act({ type: "method", methodId });
+        act({ type: "mode", mode: "3d" });
+        act({ type: "focus", targetId: part, camera: true });
+      };
+    },
+    mark: () => `${state.methodId}|${state.mode}|${state.view}|${state.targetId}`,
+    save: () => saveState(dispatch, state, pair),
+    scene: () => sceneOf(`difference:${pair}`, state, isDraft && has3d(state.methodId)),
+    order: (order) => orderState(act, order),
+  };
+  useAskFigure(figure);
+
   // Notes which criterion is being read, so a guide can open to match it.
   useEffect(() => {
     let frame = 0;
@@ -132,6 +167,7 @@ export function CompareExperience({ a, b, isDraft, topic, show, mode, who, how, 
 
   return (
     <CompareMemory pair={pair} row={row}>
+      <AskPage kind="compare" methods={sides.map(({ card }) => ({ id: card.id, title: card.title }))} back="Back to comparison" />
       <div ref={root}>
         <section aria-label="Overview" className="bg-stage">
           <div className="wrap pt-5 pb-6 md:pt-5">
@@ -159,7 +195,7 @@ export function CompareExperience({ a, b, isDraft, topic, show, mode, who, how, 
           </div>
         </section>
 
-        <div className="sticky top-(--header-height) z-20 border-b border-rule bg-canvas">
+        <div data-sticky-bar className="sticky top-(--header-height) z-20 border-b border-rule bg-canvas">
           <div className="wrap grid grid-cols-2 gap-x-4 md:gap-x-16">
             {sides.map(({ card }) => (
               <GuideLink
@@ -185,57 +221,44 @@ export function CompareExperience({ a, b, isDraft, topic, show, mode, who, how, 
         {notice}
 
         {a.explainers.length > 0 && b.explainers.length > 0 && (
-          <section data-row="mechanism" aria-labelledby={`${pair}-mechanism`} className="py-8 md:py-12">
+          <section data-row="mechanism" data-ask-topic="how" aria-labelledby={`${pair}-mechanism`} className="pt-5 pb-8 md:py-12">
             <h2 id={`${pair}-mechanism`} data-return-key="mechanism" tabIndex={-1} className="title-display wrap mb-4 outline-none md:mb-5">
               Compare how they work
             </h2>
-            <CompareExplainer sides={mechanisms} isDraft={isDraft} start={{ who, how }} onPlace={onPlace} />
+            <CompareExplainer sides={mechanisms} isDraft={isDraft} start={{ who, how }} onPlace={onPlace} askId={`${pair}-ask-mechanism`} />
           </section>
         )}
 
-        <section data-row="difference" aria-labelledby={`${pair}-difference`} className="mt-2 bg-stage">
-          <div className="mx-auto grid max-w-[1360px] items-center gap-x-10 px-[16px] py-7 md:px-[24px] lg:min-h-[calc(100dvh-var(--header-height)-49px)] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:py-8">
+        <section data-row="difference" data-ask-topic={state.topic === "cycle" ? "periods" : "device"} aria-labelledby={`${pair}-difference`} className="mt-2 bg-stage">
+          <div className="mx-auto grid max-w-[1360px] items-center gap-x-10 px-[16px] py-7 md:px-[24px] lg:has-[[data-ask-panel]]:items-start lg:min-h-[calc(100dvh-var(--header-height)-49px)] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:py-8">
             <div className="flex flex-col lg:pl-[clamp(0px,3vw,56px)]">
               <h2 id={`${pair}-difference`} data-return-key="difference" tabIndex={-1} className="title-display outline-none">
                 See the difference
               </h2>
-              <div role="group" aria-label="What to compare" className="mt-3 flex flex-wrap gap-2.5 lg:mt-5">
-                {TOPICS.map(([id, name]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={state.topic === id}
-                    onClick={() => act({ type: "topic", topic: id })}
-                    className={`btn ${state.topic === id ? "btn-primary border-[1.5px] border-primary" : "btn-quiet"}`}
-                  >
-                    {name}
-                  </button>
-                ))}
-              </div>
+              <Segmented label="What to compare" options={TOPICS} value={state.topic} onChange={(id) => act({ type: "topic", topic: id })} className="mt-3 max-w-[22rem] lg:mt-5" />
               <div className="mt-8 hidden lg:block">
                 <Answers sides={sides} topic={state.topic ?? "device"} shownId={state.methodId} />
               </div>
+              <AskHere id={`${pair}-ask-difference`} topic={state.topic === "cycle" ? "periods" : "device"} label="the difference" className="mt-3" />
             </div>
 
-            <div className="mt-4 flex flex-col items-center lg:mt-0">
-              <div role="group" aria-label="Method shown" className="relative z-10 grid w-full max-w-[30rem] grid-cols-2 rounded-full bg-primary/8 p-[3px]">
-                {sides.map(({ card }) => (
-                  <button
-                    key={card.id}
-                    type="button"
-                    aria-pressed={state.methodId === card.id}
-                    onClick={() => act({ type: "method", methodId: card.id })}
-                    className={`min-h-[48px] rounded-full px-3 text-[min(1rem,4.6vw)] leading-tight font-semibold transition-colors ${state.methodId === card.id ? "bg-surface text-primary shadow-panel" : "text-ink-soft hover:text-primary"}`}
-                  >
-                    {card.title}
-                  </button>
-                ))}
-              </div>
-              <div className={`mt-2 ${solid ? "w-full max-w-[24rem]" : "w-[min(100%,20rem)]"} md:w-[28rem] md:max-w-none lg:w-[min(100%,max(20rem,calc(100dvh-20rem)))]`}>
+            <div className="mt-4 flex flex-col items-center lg:sticky lg:top-[calc(var(--header-height)+60px)] lg:mt-0">
+              <Segmented
+                label="Method shown"
+                size="large"
+                className="relative z-10 max-w-[30rem]"
+                options={sides.map(({ card }) => [card.id, card.title] as const)}
+                value={state.methodId as MethodId}
+                onChange={(id) => {
+                  act({ type: "method", methodId: id });
+                  note({ methodId: id });
+                }}
+              />
+              <div ref={stage} className={`mt-2 ${solid ? "w-full max-w-[24rem]" : "w-[min(100%,20rem)]"} md:w-[28rem] md:max-w-none lg:w-[min(100%,max(20rem,calc(100dvh-20rem)))]`}>
                 {solid ? <ModelViewer state={state} dispatch={act} title={shown.card.title} memoryKey={pair} drawing={drawing} /> : drawing}
               </div>
               {can3d && (
-                <div className="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
                   <ModeSwitch state={state} dispatch={act} />
                   {solid && (
                     <button type="button" onClick={() => act({ type: "view", view: state.view === "object" ? "body" : "object" })} className="link-action">
@@ -276,11 +299,11 @@ export function CompareExperience({ a, b, isDraft, topic, show, mode, who, how, 
 
 function Points({ title, sides, pick }: { title: string; sides: CompareSide[]; pick: "pros" | "cons" }) {
   return (
-    <section aria-label={title} className="md:col-span-2">
+    <section aria-label={title} data-ask-topic={pick === "pros" ? "benefits" : "tradeoffs"} className="md:col-span-2">
       <h2 className="mb-3 text-base md:text-center font-semibold text-action md:mb-1">{title}</h2>
       <div className="grid gap-x-16 gap-y-5 md:grid-cols-2 md:text-center">
         {sides.map((side) => (
-          <div key={side.card.id}>
+          <div key={side.card.id} data-ask-method={side.card.id}>
             <h3 className="mb-1 font-semibold md:sr-only">{side.card.title}</h3>
             <ul className="space-y-1 text-[1.0625rem] leading-[1.45] md:text-lg">
               {side[pick].map((item) => (
@@ -306,7 +329,7 @@ function Answers({ sides, topic, shownId }: { sides: CompareSide[]; topic: Topic
         const target = targets.find((t) => t.id === targetId);
         const [lead, detail] = topic === "device" ? [target?.name ?? card.title, target?.passage ?? card.summary] : [cycle, target?.passage ?? cycleDetail];
         return (
-          <div key={card.id} data-answer={card.id} data-lit={shown || undefined} className={`answer border-l-[3px] pl-5 transition-colors duration-300 ${shown ? "border-action" : "border-rule max-lg:order-last"}`}>
+          <div key={card.id} data-ask-method={card.id} data-answer={card.id} data-lit={shown || undefined} className={`answer border-l-[3px] pl-5 transition-colors duration-300 ${shown ? "border-action" : "border-rule max-lg:order-last"}`}>
             <h3 className={`text-base font-semibold ${shown ? "text-action" : "text-ink-soft"}`}>{card.title}</h3>
             <p className="font-display text-[min(1.875rem,8vw)] leading-[1.15] text-primary">{lead}</p>
             <p className="mt-1.5 max-w-[32rem]">

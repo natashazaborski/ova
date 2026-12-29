@@ -122,6 +122,15 @@ export const SCENES: Record<Sketch3dSubject, SceneSpec> = {
 
 export const ANGLED: CameraPose = poseFrom([0, -0.75, 0], [0.62, 0.24, 1], 35);
 
+/** Named angles, at the same distance the view opens with. */
+export function presetPose(subject: Sketch3dSubject, view: ViewId, to: "front" | "angled" | "back"): CameraPose | undefined {
+  const start = SCENES[subject].poses[view];
+  if (!start || to === "front") return start;
+  if (subject === "anatomy") return ANGLED;
+  const distance = Math.hypot(...start.position.map((v, i) => v - start.target[i]));
+  return poseFrom(start.target, to === "back" ? [-0.4, 0.14, -1] : [0.95, 0.24, 0.8], distance);
+}
+
 export const has3d = (subject: string): subject is Sketch3dSubject => Object.hasOwn(SCENES, subject);
 
 export function findPart(subject: SubjectId, targetId: string | null | undefined): ScenePart | null {

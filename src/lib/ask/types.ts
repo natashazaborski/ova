@@ -1,0 +1,130 @@
+import { z } from "zod";
+import { METHOD_IDS, type MethodId } from "../content/ids";
+import type { TargetId } from "../visual/registry";
+import type { VoiceMode } from "../voice/types";
+import type { CareKind } from "./care";
+import { SUGGESTIBLE, type Suggestible } from "./commands";
+
+/** Shared by the browser and the server. It carries no draft wording. */
+
+/** What a question can be about. The labels are Ova's own headings. */
+export const TOPICS = {
+  how: "How it works",
+  delivery: "Route into the body",
+  ovulation: "Ovulation",
+  mucus: "Cervical mucus",
+  lining: "Uterine lining",
+  device: "The device",
+  periods: "Periods",
+  hormones: "Hormones",
+  effectiveness: "The numbers",
+  sideEffects: "Good to know",
+  eligibility: "Who should check first",
+  sti: "STI protection",
+  missed: "Missed or late",
+  medicines: "Other medicines",
+  duration: "How long it lasts",
+  benefits: "Potential benefits",
+  tradeoffs: "Trade-offs",
+  pain: "Pain",
+  what: "What it is",
+} as const;
+export type TopicId = keyof typeof TOPICS;
+export const TOPIC_IDS = Object.keys(TOPICS) as [TopicId, ...TopicId[]];
+
+/** Thirty seconds of speech fits. */
+export const MAX_QUESTION = 500;
+export const MAX_PHRASE = 200;
+
+const method = z.enum(METHOD_IDS);
+
+export const contextSchema = z.strictObject({
+  page: z.enum(["guide", "compare", "anatomy", "other"]),
+  /** Methods whose figures and text are on the page now. */
+  on: z.array(method).max(2),
+  /** The two methods last compared, which may not be on this page. */
+  pair: z.array(method).max(2),
+  methodId: method.nullable(),
+  /** An explainer ID such as "mini-pill.norethindrone". */
+  variant: z.string().max(40).nullable(),
+  topic: z.enum(TOPIC_IDS).nullable(),
+  /** Text the visitor selected, or the name of a part they picked. */
+  phrase: z.string().max(MAX_PHRASE).nullable(),
+  /** Picture commands that would work now, for a model to suggest from. */
+  can: z.array(z.enum(SUGGESTIBLE)).max(SUGGESTIBLE.length).optional(),
+});
+export type AskContext = z.infer<typeof contextSchema>;
+
+export const askRequestSchema = z.strictObject({
+  question: z.string().trim().min(1).max(MAX_QUESTION),
+  context: contextSchema,
+  mode: z.enum(["local", "groq"]),
+});
+export type AskRequest = z.infer<typeof askRequestSchema>;
+
+/**
+ * Everything an answer may do to the page. The server builds these from its
+ * own registry, and the page can refuse any that do not fit.
+ */
+export type PageAction =
+  | {
+      type: "figure";
+      id: string;
+      name: string;
+      methodId: MethodId | "cycle";
+      explainerId: string | null;
+      stepId: string | null;
+      targetId: TargetId | null;
+      /** True of every version, so stay on the one being shown. */
+      anyVersion: boolean;
+      /** Part to open in 3D. The two IUDs only. */
+      solid: TargetId | null;
+    }
+  | { type: "part"; id: string; name: string; targetId: TargetId }
+  | { type: "row"; id: string; name: string; rowId: string }
+  | { type: "link"; id: string; name: string; href: string };
+
+export type Reference = { title: string; publisher: string; url: string };
+
+export type Excerpt = {
+  passageId: string;
+  /** "Patch · What happens in your body" */
+  source: string;
+  text: string;
+  /** The animation's own caption for this, when it is plainer. */
+  plain: string | null;
+  /** Where the original sentence is. */
+  href: string;
+  /** The same words as they appear on the page, for highlighting. */
+  find: string[];
+  references: Reference[];
+};
+
+export type Choice = { id: string; label: string; context: Partial<AskContext>; question?: string };
+
+export type AskReply = {
+  kind: "answer" | "clarify" | "unavailable" | "care" | "command";
+  /** A picture command a model suggested. The page resolves and confirms it. */
+  command: Suggestible | null;
+  /** Set when the question is about someone's own body or choices. */
+  care: CareKind | null;
+  /** Which service chose the passages. The words always come from Ova. */
+  via: "local" | "groq";
+  /** Groq was asked but could not help, so this is the local answer. */
+  fellBack: boolean;
+  stage: "draft" | "reviewed" | null;
+  /** Names the subject: "Patch · How it works". */
+  about: string;
+  message: string | null;
+  excerpts: Excerpt[];
+  deeper: Excerpt[];
+  /** Open the extra detail straight away. */
+  deep: boolean;
+  note: string | null;
+  action: PageAction | null;
+  choices: Choice[];
+  links: { label: string; href: string }[];
+  context: AskContext;
+};
+
+export type AskStatus = { stage: "draft" | "reviewed" | null; groq: boolean; voice: VoiceMode; emergency: string | null };

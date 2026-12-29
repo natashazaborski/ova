@@ -7,6 +7,7 @@ import { findPart, has3d } from "@/lib/viewer/manifest";
 import { VISUALS, type TargetId } from "@/lib/visual/registry";
 import type { VisualAction, VisualState } from "@/lib/visual/state";
 import { Icon } from "../icons";
+import { Segmented } from "../segmented";
 import { poseMemory } from "./memory";
 import type { CameraCommand, LabelPosition, ViewerCommands } from "./types";
 
@@ -68,6 +69,7 @@ export function ModelViewer({ state, dispatch, title, memoryKey, drawing }: { st
   const calm = useMedia("(prefers-reduced-motion: reduce)");
   const commands = useRef<ViewerCommands | null>(null);
   const overlay = useRef<HTMLDivElement>(null);
+  const partsButton = useRef<HTMLButtonElement>(null);
   const listId = useId();
   const memory = useMemo(() => poseMemory(memoryKey), [memoryKey]);
 
@@ -217,7 +219,7 @@ export function ModelViewer({ state, dispatch, title, memoryKey, drawing }: { st
           </div>
 
           <div className="absolute top-1 right-1 left-1 flex items-start justify-between gap-2">
-            <button type="button" aria-expanded={listOpen} aria-controls={listId} onClick={() => setListOpen((o) => !o)} className="viewer-chip">
+            <button ref={partsButton} type="button" aria-expanded={listOpen} aria-controls={listId} onClick={() => setListOpen((o) => !o)} className="viewer-chip">
               <Icon name="parts" /> Parts
             </button>
             {coarse && (
@@ -235,7 +237,9 @@ export function ModelViewer({ state, dispatch, title, memoryKey, drawing }: { st
                   aria-pressed={p.id === targetId}
                   onClick={() => {
                     onPick(p.id);
-                    if (coarse) setListOpen(false);
+                    // Out of the way, so the chosen part can be seen.
+                    setListOpen(false);
+                    partsButton.current?.focus({ preventScroll: true });
                   }}
                   className={`flex min-h-[44px] w-full items-center gap-2 rounded-[10px] px-3 text-left leading-tight ${p.id === targetId ? "bg-selected font-semibold text-primary" : "hover:bg-canvas"}`}
                 >
@@ -281,19 +285,6 @@ function Tool({ icon, label, onClick, disabled, pressed }: { icon: Parameters<ty
 /** 2D or 3D, in words as well as position. */
 export function ModeSwitch({ state, dispatch }: { state: VisualState; dispatch: Dispatch<VisualAction> }) {
   const solid = state.mode === "3d";
-  return (
-    <div role="group" aria-label="Picture type" className="inline-flex rounded-full bg-primary/8 p-[3px]">
-      {(["2d", "3d"] as const).map((mode) => (
-        <button
-          key={mode}
-          type="button"
-          aria-pressed={state.mode === mode}
-          onClick={() => dispatch({ type: "mode", mode })}
-          className={`min-h-[44px] rounded-full px-[14px] text-[0.9375rem] font-semibold whitespace-nowrap transition-colors ${state.mode === mode ? "bg-surface text-primary shadow-panel" : "text-ink-soft hover:text-primary"}`}
-        >
-          {mode === "3d" ? (solid ? "3D" : "View in 3D") : solid ? "Return to 2D" : "2D"}
-        </button>
-      ))}
-    </div>
-  );
+  const names = solid ? { "2d": "Return to 2D", "3d": "3D" } : { "2d": "2D", "3d": "View in 3D" };
+  return <Segmented label="Picture type" options={[["2d", names["2d"]], ["3d", names["3d"]]]} value={state.mode} onChange={(mode) => dispatch({ type: "mode", mode })} className="w-auto!" />;
 }

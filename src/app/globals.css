@@ -242,6 +242,11 @@ details[open] > summary .turn {
   }
 }
 
+/* Only the drawing is repainted while it plays, not the page around it. */
+.explainer[data-playing] svg[data-scene] {
+  will-change: transform;
+}
+
 /* Explainers. Labels sit over the drawing as real text, so they stay sharp. */
 .scene-label {
   position: absolute;
@@ -258,10 +263,71 @@ details[open] > summary .turn {
 .play-cover {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: end center;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 8px;
   padding-bottom: 5%;
+}
+/* The whole picture starts it, not only the words on the button. */
+.play-main::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+/* One switch, used everywhere there is an either-or choice. */
+.segmented {
+  position: relative;
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+  border-radius: 999px;
+  background: rgb(53 39 62 / 8%);
+  padding: 3px;
+}
+.segmented-thumb {
+  position: absolute;
+  inset-block: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / var(--count));
+  border-radius: 999px;
+  background: var(--color-surface);
+  box-shadow: 0 1px 2px rgb(53 39 62 / 14%), 0 3px 10px rgb(53 39 62 / 10%);
+  transform: translateX(calc(var(--index) * 100%));
+  transition: transform 260ms cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.segmented > button {
+  position: relative;
+  min-height: 44px;
+  border-radius: 999px;
+  padding: 4px min(14px, 2.6vw);
+  font-size: min(0.9375rem, 3.9vw);
+  line-height: 1.15;
+  font-weight: 600;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  color: var(--color-ink-soft);
   cursor: pointer;
+  transition: color 180ms;
+}
+.segmented[data-size="large"] > button {
+  min-height: 50px;
+  font-size: min(1.0625rem, 4.6vw);
+}
+.segmented > button[aria-pressed="true"] {
+  color: var(--color-primary);
+}
+@media (hover: hover) {
+  .segmented > button:hover {
+    color: var(--color-primary);
+  }
+}
+@media (forced-colors: active) {
+  .segmented > button[aria-pressed="true"] {
+    outline: 2px solid;
+    outline-offset: -4px;
+  }
 }
 .scrubber {
   appearance: none;
@@ -368,4 +434,415 @@ details[open] > summary .turn {
   font-weight: 600;
   color: var(--color-primary);
   cursor: pointer;
+}
+
+/* Ask Ova. The page's own words are marked without touching its elements. */
+::highlight(ova-ask) {
+  background-color: #cfe6df;
+  text-decoration: underline 2px var(--color-action);
+  text-underline-offset: 5px;
+}
+[data-ask-lit] {
+  border-radius: 6px;
+  box-shadow: 0 0 0 10px #e6f1ed;
+  background: #e6f1ed;
+  transition: box-shadow 260ms;
+}
+.ask-panel {
+  background: var(--color-surface);
+  overflow-wrap: break-word;
+}
+.ask-panel[data-place="inline"] {
+  margin-block: 6px 8px;
+  max-width: 44rem;
+  border: 1.5px solid rgb(35 104 95 / 35%);
+  border-radius: 24px;
+  padding: 8px 18px 12px;
+  animation: ask-open 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ask-panel[data-place="floating"] {
+  position: fixed;
+  z-index: 35;
+  top: calc(var(--header-height) + 10px);
+  right: max(16px, calc((100vw - 1200px) / 2));
+  width: min(30rem, calc(100vw - 32px));
+  max-height: calc(100dvh - var(--header-height) - 28px);
+  overflow-y: auto;
+  border-radius: 24px;
+  padding: 10px 20px 14px;
+  box-shadow: 0 12px 48px rgb(53 39 62 / 22%);
+  animation: ask-open 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* Low enough to leave the picture in view above it. */
+.ask-panel[data-place="sheet"] {
+  position: fixed;
+  z-index: 35;
+  inset-inline: 0;
+  bottom: max(var(--tabs-height), var(--keyboard, 0px));
+  max-height: min(47dvh, calc(var(--room, 100dvh) * 0.62));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 22px 22px 0 0;
+  padding: 6px 16px 10px;
+  box-shadow: 0 -8px 32px rgb(53 39 62 / 18%);
+  animation: ask-rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (min-width: 48rem) {
+  .ask-panel[data-place="sheet"] {
+    bottom: var(--keyboard, 0px);
+    padding-inline: 28px;
+  }
+}
+html[data-ask-sheet] body {
+  padding-bottom: 52dvh;
+}
+.ask-answer {
+  animation: appear 260ms both;
+}
+.ask-panel:has([data-voice]) [data-starters] {
+  display: none;
+}
+/* On phones the box stays in reach while a longer answer scrolls behind it. */
+.ask-panel[data-place="sheet"] .ask-box:not(:has([data-voice])) {
+  position: sticky;
+  bottom: -10px;
+  z-index: 1;
+  margin-inline: -6px;
+  padding: 1px 6px 6px;
+  background: var(--color-surface);
+}
+.voice-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #b3334f;
+  animation: voice-dot 1.4s ease-in-out infinite;
+}
+@keyframes voice-dot {
+  50% {
+    opacity: 0.35;
+  }
+}
+/* Follows the real sound level. */
+.voice-level {
+  transition: transform 90ms linear;
+}
+.ask-looking {
+  animation: appear 200ms 150ms both;
+}
+@keyframes ask-open {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@keyframes ask-rise {
+  from {
+    transform: translateY(40%);
+    opacity: 0;
+  }
+}
+@media print {
+  .ask-panel,
+  [data-ask-selection] {
+    display: none !important;
+  }
+}
+
+/* Clinic mode and the handout stand alone, without the site's own chrome. */
+body:has([data-bare]) [data-site-chrome] {
+  display: none;
+}
+body:has([data-bare]) {
+  padding-bottom: 0;
+  --header-height: 0px;
+}
+/* Read from arm's length, on a shared screen, under clinic lights. */
+.clinic {
+  --color-ink: #1d1c22;
+  --color-ink-soft: #47414e;
+  --color-action: #17564e;
+  --color-warning: #7e2239;
+  --color-rule: #cfc6bd;
+  --color-control: #6b626d;
+  color: var(--color-ink);
+  font-size: 1.1875rem;
+  min-height: 100dvh;
+}
+.clinic .btn {
+  min-height: 56px;
+  font-size: 1.125rem;
+}
+.clinic-page {
+  min-width: 0;
+  max-width: 1360px;
+  margin-inline: auto;
+  padding: 20px 24px 48px;
+}
+.clinic-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--color-canvas);
+  border-bottom: 1px solid var(--color-rule);
+}
+.clinic-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 24px;
+}
+.clinic-tabs {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  gap: 6px;
+}
+.clinic-tabs button {
+  min-height: 52px;
+  border-radius: 999px;
+  padding-inline: 20px;
+  font-size: min(1.0625rem, 22px);
+  line-height: 1.15;
+  font-weight: 600;
+  color: var(--color-primary);
+  cursor: pointer;
+}
+/* Only for a mouse. On touch, a hover colour sticks and looks chosen. */
+@media (hover: hover) {
+  .clinic-tabs button:hover {
+    background: var(--color-selected);
+  }
+}
+.clinic-tabs button[aria-pressed="true"] {
+  background: var(--color-primary);
+  color: #fff;
+}
+.clinic-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.clinic-quiet,
+.clinic-stop {
+  display: inline-flex;
+  min-height: 52px;
+  align-items: center;
+  gap: 7px;
+  border-radius: 999px;
+  padding-inline: 14px;
+  font-size: min(1.0625rem, 22px);
+  line-height: 1.15;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.clinic-quiet {
+  color: var(--color-warning);
+}
+a.clinic-quiet {
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.clinic-stop {
+  padding-inline: 20px;
+  background: var(--color-warning);
+  color: #fff;
+}
+.clinic-short {
+  display: none;
+}
+.clinic-draft {
+  background: var(--color-warning-soft);
+  padding: 3px 24px;
+  text-align: center;
+  font-size: min(0.9375rem, 20px);
+  font-weight: 600;
+  color: var(--color-warning);
+}
+.clinic-help {
+  max-height: 60dvh;
+  overflow-y: auto;
+  border-top: 1px solid var(--color-rule);
+  background: var(--color-surface);
+  padding: 16px 24px;
+}
+/* Portrait tablets and enlarged text: two short rows, all controls in reach. */
+@media (max-width: 62rem), (max-width: 1000px) {
+  .clinic-bar-row {
+    flex-wrap: wrap;
+    padding: 6px 12px;
+  }
+  .clinic-tabs {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .clinic-tabs button {
+    flex: 1;
+    min-height: 48px;
+    padding-inline: 6px;
+  }
+  .clinic-quiet,
+  .clinic-stop {
+    min-height: 48px;
+  }
+  .clinic-page {
+    padding-inline: 16px;
+  }
+}
+@media (max-width: 40rem), (max-width: 640px) {
+  .clinic-long {
+    display: none;
+  }
+  .clinic-short {
+    display: inline;
+  }
+  .clinic-brand > span {
+    display: none;
+  }
+}
+.clinic-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(11rem, 44%), 1fr));
+  gap: 10px;
+}
+.clinic-show {
+  display: grid;
+  gap: 16px 40px;
+}
+.clinic-figure {
+  min-width: 0;
+}
+.clinic-switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 14px;
+  margin-bottom: 12px;
+}
+.clinic-switches > .segmented {
+  flex: 1 1 19rem;
+  max-width: 34rem;
+}
+.clinic .segmented > button {
+  min-height: 52px;
+}
+.clinic-heads {
+  position: sticky;
+  top: var(--clinic-bar, 104px);
+  z-index: 10;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px;
+  background: var(--color-canvas);
+  padding-block: 8px;
+}
+@media (max-height: 560px) {
+  .clinic-heads {
+    position: static;
+  }
+}
+@media (min-width: 64rem) and (min-width: 1000px) {
+  .clinic-show {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    align-items: start;
+  }
+  .clinic-show-title {
+    grid-column: 1 / -1;
+  }
+  .clinic-handoff {
+    display: grid;
+    grid-template-columns: minmax(20rem, 5fr) minmax(0, 7fr);
+    gap: 40px;
+    align-items: start;
+  }
+}
+/* The names above stay on screen here, so each row need not repeat them. */
+@media (min-width: 48rem) and (min-height: 561px) {
+  .clinic-cell-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+.clinic-paper {
+  margin-top: 20px;
+  border: 1px solid var(--color-rule);
+  border-radius: 12px;
+  background: #fff;
+  padding: clamp(16px, 3vw, 40px);
+  font-size: 1.0625rem;
+}
+.clinic-dialog {
+  margin: auto;
+  max-width: min(30rem, calc(100vw - 32px));
+  border-radius: 20px;
+  padding: 28px;
+  color: var(--color-ink);
+}
+.clinic-dialog::backdrop {
+  background: rgb(29 28 34 / 55%);
+}
+.clinic-print-frame {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  border: 0;
+  opacity: 0;
+}
+.clinic-print-note {
+  display: none;
+}
+@media print {
+  /* A stray Ctrl+P on the shared screen prints nothing from the visit. */
+  .clinic > * {
+    display: none !important;
+  }
+  .clinic > .clinic-print-note {
+    display: block !important;
+  }
+  .handout {
+    font-size: 10pt;
+    line-height: 1.38;
+    color: #000;
+    print-color-adjust: exact;
+  }
+  /* One size for all reading text, and no gaps meant for a screen. */
+  .handout :is(p, li, section, div, a, span) {
+    font-size: inherit;
+    line-height: inherit;
+  }
+  .handout li + li {
+    margin-top: 2pt;
+  }
+  .handout h1 {
+    font-size: 22pt;
+  }
+  .handout h2 {
+    font-size: 13pt;
+    break-after: avoid;
+  }
+  .handout h3 {
+    break-after: avoid;
+  }
+  .handout li,
+  .handout p {
+    break-inside: avoid;
+    orphans: 3;
+    widows: 3;
+  }
+  .handout a {
+    color: inherit;
+  }
+}
+/* No size is set, so Letter and A4 printers each use their own. */
+@page {
+  margin: 14mm;
 }

@@ -2,6 +2,7 @@
 
 import { memo } from "react";
 import { clamp01, lerp, lin, pulse, route, scatter, seg, type CameraKey, type Pt } from "@/lib/explainer/motion";
+import { CAVITY } from "../../art/uterus";
 import { IudObject } from "../../art/objects";
 import { At, Cam, Egg, Flow, INK, Lens, Mucus, Ovary, project, Signal, Sperm, Uterus, type Label, type Paint, type Scene } from "../kit";
 
@@ -35,28 +36,34 @@ export const hormonalIud: Scene = (t, paint) => {
     { t: 9.3, x: 452, y: 318, z: 1.2 },
     { t: 10.4, x: 320, y: 256, z: 2.35 },
     { t: 12.8, x: 320, y: 256, z: 2.35 },
-    { t: 14, x: 300, y: 300, z: 1.25 },
+    { t: 14, x: 452, y: 318, z: 1.2 },
   ];
   const cervix = project(t, keys, 320, 376), ovary = project(t, keys, 508, 262);
   const mucus = seg(t, 4.6, 5.7) * (1 - seg(t, 9.2, 9.9));
   const still = seg(t, 13.6, 14.6);
   const release = lin(t, 15.2, 16.5);
-  const device = project(t, keys, 320, 178), lining = project(t, keys, 254, 172);
+  const device = project(t, keys, 320, 178), lining = project(t, keys, 389, 200);
   return {
     art: (
       <>
         <Cam t={t} keys={keys}>
           <Uterus paint={paint} lining={seg(t, 9.9, 12)} />
           <ellipse cx="320" cy="256" rx="66" ry="72" fill={paint.url("glow")} opacity={0.65 * seg(t, 0.3, 1.6) + 0.12 * Math.sin(t * 2)} />
+          {/* Where the lining was, so the change can be seen and not only read. */}
+          <path d={CAVITY} fill="none" stroke="#fff" strokeWidth="1.6" strokeDasharray="4 4" strokeLinecap="round" opacity={0.95 * pulse(t, 9.9, 10.5, 12.9, 13.4)} />
           <Device kind="hormonal" />
           {spread.map((path, i) => (
             <Flow key={i} t={t} path={path} kind="progestin" count={4} start={0.5 + (i % 11) * 0.26} gap={3.4} travel={2.6} s={0.4} />
           ))}
         </Cam>
+        <g stroke={INK.teal} opacity={pulse(t, 10.4, 10.9, 12.6, 13)}>
+          <path d={`M${lining.x} ${lining.y}L690 420`} strokeWidth="2.2" />
+          <circle cx={lining.x} cy={lining.y} r="5" fill={INK.teal} stroke="#fff" strokeWidth="2" />
+        </g>
         <Lens paint={paint} name="mucus" from={{ x: cervix.x, y: cervix.y, r: 30 }} to={{ x: 580, y: 300, r: 206 }} k={mucus}>
           <Mucus paint={paint} t={t} thickens={[6.4, 8.2]} from={3.1} />
         </Lens>
-        <Lens paint={paint} name="ovary" from={{ x: ovary.x, y: ovary.y, r: 42 }} to={{ x: 572, y: 210, r: 186 }} k={still}>
+        <Lens paint={paint} name="ovary" from={{ x: ovary.x, y: ovary.y, r: 42 }} to={{ x: 580, y: 300, r: 206 }} k={still}>
           <At x={-34} y={46} s={0.78}>
             <Ovary paint={paint} t={t} state={{ growth: lerp(0.55, 1, seg(t, 13.6, 15.2)), others: 0.3, release }} />
           </At>
@@ -66,8 +73,8 @@ export const hormonalIud: Scene = (t, paint) => {
     labels: [
       label("Progestin, released here", device.x, device.y - 60, pulse(t, 0.4, 0.9, 3.9, 4.4)),
       label("Mucus, enlarged", 580, 540, pulse(t, 5.6, 6.1, 9.2, 9.6)),
-      label("Lining gets thinner", lining.x + 60, lining.y - 74, pulse(t, 10.3, 10.8, 12.8, 13.2)),
-      label("An egg may still be released", 556, 428, pulse(t, 14.4, 14.9, 16.6, 17)),
+      label("Lining gets thinner", 690, 424, pulse(t, 10.3, 10.8, 12.8, 13.2)),
+      label("An egg may still be released", 580, 540, pulse(t, 14.4, 14.9, 16.6, 17)),
     ],
   };
 };
