@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { METHOD_IDS } from "@/lib/content/ids";
 import { listSentences, resolveTargets } from "@/lib/content/passages";
 import { parseLibrary, type Library } from "@/lib/content/schema";
-import { markTerms } from "@/lib/content/text";
 import { VISUALS } from "@/lib/visual/registry";
 import { initialComparison, restingState, visualReducer } from "@/lib/visual/state";
 
@@ -42,16 +41,6 @@ describe("visual state", () => {
   });
 });
 
-describe("inline terms", () => {
-  it("marks each term once and keeps every character", () => {
-    const used = new Set<string>();
-    const text = "Blocks LH and ovulation; LH again, ovulation again.";
-    const parts = markTerms(text, ["LH", "ovulation"], used);
-    expect(parts.map((p) => p.text).join("")).toBe(text);
-    expect(parts.filter((p) => p.term).map((p) => p.term)).toEqual(["LH", "ovulation"]);
-    expect(markTerms("LH", ["LH"], used)).toEqual([{ text: "LH" }]);
-  });
-});
 
 describe.skipIf(!existsSync(DRAFT))("visuals and the supplied draft", () => {
   const library = (existsSync(DRAFT) ? parseLibrary(JSON.parse(readFileSync(DRAFT, "utf8"))) : null) as Library;

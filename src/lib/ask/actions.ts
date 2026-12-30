@@ -18,7 +18,7 @@ export const MAIN_STEP: Record<string, string> = {
   "mini-pill.norethindrone": "mucus",
   "mini-pill.drospirenone": "mucus",
   shot: "ovary",
-  implant: "brain",
+  implant: "ovary",
   "hormonal-iud": "mucus",
   "copper-iud": "sperm",
   "condoms.external": "hold",
@@ -38,9 +38,11 @@ const PICTURED = new Set<TopicId>(["how", "delivery", "ovulation", "mucus", "lin
 
 function stepFor(corpus: Corpus, passage: Passage, topic: TopicId | null, variant: string | null) {
   const fits = (id: string) => !variant || !corpus.steps.get(id)?.variant || corpus.steps.get(id)?.variant === variant;
+  // A plain line already names the part of the picture it goes with.
+  if (passage.plain && passage.steps[0]) return `${passage.steps[0].explainerId}/${passage.steps[0].stepId}`;
   const own = passage.steps.map((s) => `${s.explainerId}/${s.stepId}`).filter(fits);
   if (topic && PICTURED.has(topic) && passage.subject !== "cycle") {
-    const explainers = EXPLAINERS.filter((e) => e.methodId === passage.subject && (!variant || !e.variant || e.id === variant) && (!passage.variant || !e.variant || e.id === passage.variant));
+    const explainers = EXPLAINERS.filter((e) => e.level === "simple" && e.methodId === passage.subject && (!variant || !e.variant || e.id === variant) && (!passage.variant || !e.variant || e.id === passage.variant));
     for (const e of explainers) {
       const step = topic === "how" ? MAIN_STEP[e.id] : topic === "ovulation" && e.methodId === "permanent" ? "effect" : topic === "delivery" || topic === "device" ? e.steps.find((s) => s.anchor === "delivery")?.id : null;
       if (step && corpus.steps.has(`${e.id}/${step}`)) return `${e.id}/${step}`;
@@ -63,7 +65,7 @@ function figure(corpus: Corpus, passage: Passage, topic: TopicId | null, variant
   const iud = subject === "copper-iud" || subject === "hormonal-iud";
   return {
     type: "figure",
-    id: `figure:${subject}:${key ?? ""}:${target?.id ?? ""}`,
+    id: `figure:${subject}:${key ?? ""}:${target?.id ?? ""}:${topic ?? ""}`,
     name: step?.name ?? target!.name,
     methodId: subject,
     explainerId: step?.link.explainerId ?? null,
@@ -73,6 +75,16 @@ function figure(corpus: Corpus, passage: Passage, topic: TopicId | null, variant
     solid: iud ? (target?.id ?? explainer?.target3d[step!.link.stepId] ?? null) : null,
   };
 }
+
+/** Shows one word in the guide's own animation. */
+export const termAction = (methodId: MethodId, term: string, show: string[]): PageAction | null => {
+  const explainers = EXPLAINERS.filter((e) => e.methodId === methodId);
+  for (const stepId of show) {
+    const explainer = explainers.find((e) => e.steps.some((s) => s.id === stepId));
+    if (explainer) return { type: "figure", id: `term:${term}`, name: term, methodId, explainerId: explainer.id, stepId, targetId: null, anyVersion: true, solid: null, point: term.toLowerCase() };
+  }
+  return null;
+};
 
 /** What one passage may do on the page the question came from. */
 export function actionFor(corpus: Corpus, passage: Passage, topic: TopicId | null, variant: string | null, context: AskContext): PageAction | null {
@@ -102,13 +114,18 @@ function anchorOf(corpus: Corpus, passage: Passage, topic: TopicId | null, varia
 
 export function openComparison(corpus: Corpus, a: MethodId, b: MethodId, topic: TopicId | null, how: Anchor | null = null): PageAction {
   const row = how ? "mechanism" : ((topic && ROW[topic]) ?? "what");
-  return { type: "link", id: `open:compare:${a}:${b}#${row}${how ? `-${how}` : ""}`, name: `Compare ${corpus.titles[a]} and ${corpus.titles[b]}`, href: `${compareHref(a, b)}${how ? `&who=${b}&how=${how}` : ""}&row=${row}` };
+  return { type: "link", id: `open:compare:${a}:${b}#${row}${how ? `-${how}` : ""}`, name: "See both side by side", href: `${compareHref(a, b)}${how ? "&part=" + (a === "patch" && b === "ring" ? "ring" : a === "ring" && b === "patch" ? "patch" : "routine") : `&row=${row}`}` };
 }
+
+/** Topics the comparison film has a part for. */
+const FILMED = new Set<TopicId>(["periods", "hormones", "duration", "what", "how", "delivery", "pain"]);
 
 export function comparisonAction(corpus: Corpus, methods: MethodId[], topic: TopicId | null, context: AskContext): PageAction | null {
   const [a, b] = methods;
   const here = context.page === "compare" && methods.every((m) => context.on.includes(m));
   if (!here) return openComparison(corpus, a, b, topic);
+  // The film already shows both methods, so an answer about both goes there.
+  if (corpus.plain && topic && FILMED.has(topic) && methods.every((m) => corpus.plain!.compare.fragments[m])) return { type: "figure", id: `pair:${a}:${b}:${topic}`, name: TOPICS[topic], methodId: a, explainerId: null, stepId: null, targetId: null, anyVersion: true, solid: null };
   const row = topic && ROW[topic];
   return row ? { type: "row", id: `row:${row}`, name: TOPICS[topic], rowId: row } : null;
 }

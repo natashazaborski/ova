@@ -1,5 +1,6 @@
 import { buildComparison, getAnnualMeasures, getLongTermNotes, type Measure } from "../content/comparison";
 import type { MethodId } from "../content/ids";
+import type { Plain } from "../content/plain";
 import type { Library } from "../content/schema";
 import { getMethod, getSharedGuidance } from "../content/selectors";
 import { SHARED_FOR } from "../content/shared-for";
@@ -12,6 +13,8 @@ export type TakeHomeMethod = {
   art: MethodId | null;
   title: string;
   summary: string;
+  /** The short version in everyday words, when there is one this build may use. */
+  plain: { summary: string; like: string; tricky: string; how: string } | null;
   hormones: string;
   benefits: string[];
   tradeoffs: string[];
@@ -40,8 +43,11 @@ export type TakeHome = {
   questions: string[];
 };
 
+export type PlainGuides = Plain["guides"];
+const pickPlain = ({ summary, like, tricky, how }: PlainGuides[MethodId]) => ({ summary, like, tricky, how });
+
 /** Fields are picked by name. Nothing new in the guides can slip through. */
-export function buildTakeHome(library: Library, ids: MethodId[], release: Release | null): TakeHome | null {
+export function buildTakeHome(library: Library, ids: MethodId[], release: Release | null, plain: PlainGuides | null = null): TakeHome | null {
   const methods = ids.map((id) => getMethod(library, id));
   if (methods.length === 0 || methods.some((m) => !m)) return null;
   const pair = ids.length === 2 ? buildComparison(library, ids[0], ids[1]) : null;
@@ -57,6 +63,7 @@ export function buildTakeHome(library: Library, ids: MethodId[], release: Releas
         art: !release || entry?.illustration ? m.id : null,
         title: m.displayDraft.title,
         summary: m.displayDraft.summary,
+        plain: plain ? pickPlain(plain[m.id]) : null,
         hormones: m.displayDraft.hormoneFieldRaw,
         benefits: m.displayDraft.pros.map(stripBullet),
         tradeoffs: m.displayDraft.cons.map(stripBullet),

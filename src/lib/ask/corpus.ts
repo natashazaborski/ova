@@ -2,6 +2,8 @@ import { getAnnualMeasures, getLongTermNotes } from "../content/comparison";
 import { METHOD_IDS, type MethodId } from "../content/ids";
 import { passageId, resolveTargets } from "../content/passages";
 import { getSharedGuidance, type SharedKey } from "../content/selectors";
+import { termEntries, type Criterion, type Plain } from "../content/plain";
+import { inEverydayWords, titlesOf } from "../content/words";
 import type { Library, Method } from "../content/schema";
 import { SHARED_FOR } from "../content/shared-for";
 import { parseBlocks, stripBullet, toSentences } from "../content/text";
@@ -33,6 +35,11 @@ export type Passage = {
   targetId: TargetId | null;
   references: Reference[];
   term: string | null;
+  /** Other names for the term, and its plural. */
+  aliases: string[];
+  /** Written in plain English, so it is what people hear first. */
+  plain: boolean;
+  shorter: string | null;
   words: Set<string>;
 };
 
@@ -42,6 +49,7 @@ export type Corpus = {
   /** Caption file present, so animation steps can be offered. */
   steps: Map<string, { subject: MethodId | "cycle"; variant: string | null; name: string; link: StepLink }>;
   library: Library;
+  plain: Plain | null;
 };
 
 const plain = (text: string) => text.replace(/\*\*/g, "");
@@ -94,7 +102,7 @@ type Draft = Pick<Passage, "id" | "subject" | "section" | "text" | "href"> & Par
 const make = (p: Draft): Passage => {
   const topics = [...new Set(p.topics ?? [])];
   return {
-    variant: null, depth: "simple", lead: "", find: [p.text], steps: [], targetId: null, references: [], term: null, ...p, topics,
+    variant: null, depth: "simple", lead: "", find: [p.text], steps: [], targetId: null, references: [], term: null, aliases: [], plain: false, shorter: null, ...p, topics,
     words: new Set(keywords(`${p.lead ?? ""} ${p.text}`)),
   };
 };
@@ -222,23 +230,64 @@ function cyclePassages(library: Library, captions: Captions | null): Passage[] {
   ];
 }
 
+/** The first layer: short answers in everyday words, each tied to one topic. */
+/** The step that shows how each method mainly works, where it is not the egg staying put. */
+const MAIN: Partial<Record<MethodId, string>> = { "hormonal-iud": "mucus", "copper-iud": "sperm" };
+
+const BESIDE: Record<Criterion, TopicId[]> = { routine: ["duration"], procedure: ["pain"], periods: ["periods"], hormones: ["hormones"] };
+
+function plainPassages(source: Plain, library: Library, captions: Captions | null): Passage[] {
+  return METHOD_IDS.flatMap((id) => {
+    const g = source.guides[id], links = stepLinks(id, captions);
+    const at = (section: string) => `/birth-controls/${id}#${id}-${section}`;
+    const step = (...ids: string[]) => ids.flatMap((s) => links.filter((l) => l.link.stepId === s && !l.variant).map((l) => l.link)).slice(0, 1);
+    const add = (key: string, section: string, text: string, href: string, topics: TopicId[], steps: StepLink[] = [], shorter: string | null = null) => make({ id: `${id}.plain.${key}`, subject: id, section, text, href, topics, steps, plain: true, shorter });
+    const works: Partial<Record<MethodId, TopicId[]>> = { "mini-pill": ["mucus"], "hormonal-iud": ["mucus"] };
+    const method = library.methods.find((m) => m.id === id)!, typical = getAnnualMeasures(method)?.length === 1 ? inEverydayWords(method)![0] : null;
+    return [
+      add("what", "The short version", g.summary, at("overview"), ["what", "duration"]),
+      add("like", "What you might like", g.like, at("overview"), ["benefits"]),
+      add("tricky", "What can be tricky", g.tricky, at("overview"), ["tradeoffs"]),
+      add("how", "How it prevents pregnancy", g.how, at("how"), ["how", ...(works[id] ?? [])], step(MAIN[id] ?? "ovary"), g.shorter),
+      add("why", "How it prevents pregnancy", g.why, at("how"), ["ovulation"], step("quiet", "ovary"), g.shorter),
+      add("delivery", "How it gets in", g.delivery, at("how"), ["delivery"], step("skin", "wall", "gut", "depot", "arm", "place", "wire")),
+      add("periods", "Periods", g.periods, at("cycle"), ["periods"], [], g.periods.split(/(?<=\.) /)[0]),
+      ...(typical ? [add("numbers", "How well it works", `${typical.replace(/ in a year\.$/, "")} in a year of everyday use.`, at("numbers"), ["effectiveness"])] : []),
+      // Where a method has kinds, each kind's own spoken line answers for it.
+      ...links.filter((l) => l.variant).map((l) => ({ ...add(`film.${l.link.explainerId.split(".")[1]}.${l.link.stepId}`, "How it prevents pregnancy", l.link.caption, at("how"), [...(STEP_TOPICS[l.link.stepId] ?? []), ...(l.link.anchor === "delivery" ? (["delivery"] as const) : [])], [l.link]), variant: l.variant })),
+      ...Object.entries(source.compare.fragments[id] ?? {}).map(([key, f]) => add(`beside.${key}`, source.compare.lenses[key as Criterion], f.say, at("overview"), BESIDE[key as Criterion])),
+      ...g.use.map((line, i) => add(`use-${i}`, "What it’s like to use", line, at("use"), [...(/\bSTIs?\b|infections/.test(line) ? (["sti"] as const) : []), ...(/\bweeks?\b|\byears\b|\bmonths\b|each day/.test(line) ? (["duration"] as const) : [])])),
+    ];
+  });
+}
+
 /** Everything Ask Ova may quote. Built only from what this build may show. */
-export function buildCorpus(library: Library, captions: Captions | null): Corpus {
+export function buildCorpus(library: Library, captions: Captions | null, source: Plain | null = null): Corpus {
   const steps: Corpus["steps"] = new Map();
   for (const subject of [...METHOD_IDS, "cycle"] as const)
     for (const { link, name, variant } of stepLinks(subject, captions)) steps.set(`${link.explainerId}/${link.stepId}`, { subject, variant, name, link });
   return {
     library,
+    plain: source,
     steps,
-    titles: Object.fromEntries(library.methods.map((m) => [m.id, m.displayDraft.title])) as Record<MethodId, string>,
+    titles: titlesOf(library, source),
     passages: [
+      ...(source ? plainPassages(source, library, captions) : []),
       ...library.methods.flatMap((m) => methodPassages(library, m, captions)),
       ...cyclePassages(library, captions),
-      ...library.glossary.flatMap(({ term, simple, scientific }) => {
-        const key = term.toLowerCase().replace(/[^a-z]+/g, "-");
-        const common = { subject: "glossary" as const, section: "Definitions", href: "/anatomy#words", term };
-        return [make({ ...common, id: `term.${key}`, text: simple }), make({ ...common, id: `term.${key}.scientific`, text: scientific, depth: "scientific" })];
-      }),
+      ...definitions(library, source),
     ],
   };
+}
+
+/** Every word Ova can explain. Plain meaning first, scientific wording behind it. */
+function definitions(library: Library, source: Plain | null): Passage[] {
+  const entries = source
+    ? termEntries(source, library).map((e) => ({ term: e.id, aliases: e.aliases, simple: [e.whatItIs, e.whatItDoes].filter(Boolean).join(" "), shorter: e.whatItIs as string | null, scientific: e.scientific }))
+    : library.glossary.map((g) => ({ term: g.term, aliases: [] as string[], simple: g.simple, shorter: null, scientific: g.scientific as string | null }));
+  return entries.flatMap(({ term, aliases, simple, shorter, scientific }) => {
+    const key = term.toLowerCase().replace(/[^a-z]+/g, "-");
+    const common = { subject: "glossary" as const, section: "Definitions", href: "/anatomy#words", term, aliases };
+    return [make({ ...common, id: `term.${key}`, text: simple, plain: source !== null, shorter }), ...(scientific ? [make({ ...common, id: `term.${key}.scientific`, text: scientific, depth: "scientific" })] : [])];
+  });
 }

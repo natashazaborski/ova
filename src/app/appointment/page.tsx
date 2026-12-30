@@ -1,20 +1,21 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { DraftBadge } from "@/components/content-status";
+import { DraftNote } from "@/components/content-status";
 import { VisitPlanner, VisitPlannerFromUrl } from "@/components/visit-planner";
-import { getLibrary } from "@/lib/content/library";
+import { getLibrary, getPlain } from "@/lib/content/library";
+import { plainCard } from "@/lib/content/words";
 import { getCatalogue } from "@/lib/content/selectors";
 
 export const metadata: Metadata = { title: "Questions for a visit" };
 
 export default function AppointmentPage() {
   const loaded = getLibrary();
-  const methods = loaded ? getCatalogue(loaded.library).map(({ id, title }) => ({ id, title })) : [];
+  const methods = loaded ? getCatalogue(loaded.library).map((c) => plainCard(c, getPlain())).map(({ id, title }) => ({ id, title })) : [];
   return (
     <div className="wrap pt-8 md:pt-14">
       {loaded && (
         <div data-print="hide">
-          <DraftBadge stage={loaded.stage} />
+          <DraftNote stage={loaded.stage} />
         </div>
       )}
       <h1 className="title-display mt-4 max-w-3xl">Questions for your visit</h1>

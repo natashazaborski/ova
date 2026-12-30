@@ -6,6 +6,7 @@ import { resolveTargets } from "@/lib/content/passages";
 import type { Library } from "@/lib/content/schema";
 import { getMethod } from "@/lib/content/selectors";
 import { stripBullet } from "@/lib/content/text";
+import type { PlainGuides } from "@/lib/handoff/take-home";
 import type { ExplainerContent } from "@/lib/explainer/captions";
 import { matchingStep, stepAt } from "@/lib/explainer/steps";
 import { has3d } from "@/lib/viewer/manifest";
@@ -68,7 +69,7 @@ export function useStage(library: Library, explainers: ExplainerContent[], ids: 
 }
 export type ClinicStage = ReturnType<typeof useStage>;
 
-export function ClinicShow({ stage, isDraft }: { stage: ClinicStage; library: Library; isDraft: boolean }) {
+export function ClinicShow({ stage, plain, isDraft }: { stage: ClinicStage; plain: PlainGuides | null; isDraft: boolean }) {
   const { sides, shown, player, kind, can3d, showMethod, showPicture } = stage;
   const tabs = [...(shown.versions.length > 0 ? ([["motion", "Animation"]] as const) : []), ...(can3d ? ([["3d", "3D model"]] as const) : []), ["2d", "2D diagram"] as const];
   return (
@@ -80,14 +81,14 @@ export function ClinicShow({ stage, isDraft }: { stage: ClinicStage; library: Li
           <Segmented label="Picture type" size={sides.length === 2 ? "small" : "large"} options={tabs} value={kind} onChange={showPicture} />
         </div>
         {kind === "motion" && player ? (
-          <ExplainerFigure player={{ ...player, versions: shown.versions, select: stage.showVersion }} title={shown.title} isDraft={isDraft} width="mx-auto lg:max-w-[max(22rem,calc((100dvh-25rem)*1.3333))]" captionBeside />
+          <ExplainerFigure player={{ ...player, versions: shown.versions, select: stage.showVersion }} isDraft={isDraft} className="mx-auto lg:max-w-[max(22rem,calc((100dvh-25.5rem)*1.3333))]" />
         ) : (
           <Still stage={stage} isDraft={isDraft} />
         )}
       </div>
       <div className="clinic-words">
         {kind === "motion" && player ? <Mechanisms stage={stage} player={player} /> : <Parts stage={stage} />}
-        <KeyPoints key={shown.id} title={shown.title} pros={shown.method.displayDraft.pros} cons={shown.method.displayDraft.cons} />
+        <KeyPoints key={shown.id} title={shown.title} pros={plain ? [plain[shown.id].like] : shown.method.displayDraft.pros} cons={plain ? [plain[shown.id].tricky] : shown.method.displayDraft.cons} />
       </div>
     </div>
   );
@@ -167,7 +168,7 @@ function Parts({ stage }: { stage: ClinicStage }) {
 function KeyPoints({ title, pros, cons }: { title: string; pros: string[]; cons: string[] }) {
   return (
     <section aria-label={`Key points: ${title}`} className="mt-7 grid gap-x-8 gap-y-4 border-t border-rule pt-5 sm:grid-cols-2">
-      {([["Potential benefits", pros], ["Trade-offs", cons]] as const).map(([heading, items]) => (
+      {([["What you might like", pros], ["What can be tricky", cons]] as const).map(([heading, items]) => (
         <div key={heading}>
           <h3 className="font-semibold text-action">{heading}</h3>
           <ul className="mt-1 space-y-1.5">

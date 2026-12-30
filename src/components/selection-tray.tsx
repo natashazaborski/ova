@@ -15,7 +15,7 @@ export function SelectionTray({
 }) {
   const chosen = [a, b].filter((m) => m !== null);
   return (
-    <div role="region" aria-label="Your comparison" className="pointer-events-none sticky bottom-(--tabs-height) z-20 mt-8 pb-3 md:bottom-0 md:pb-5">
+    <div role="region" aria-label="Your comparison" className="pointer-events-none sticky bottom-0 z-20 mt-8 pb-3 md:pb-5">
       <p aria-live="polite" className="sr-only">
         {chosen.length} of 2 chosen{chosen.length > 0 && `: ${chosen.map((m) => m.title).join(" and ")}`}
       </p>

@@ -2,7 +2,7 @@
 
 import { memo } from "react";
 import { clamp01, lerp, lin, pulse, route, scatter, seg, type CameraKey } from "@/lib/explainer/motion";
-import { At, Cam, Egg, INK, Lens, Ovary, project, Sperm, Uterus, type Label, type Paint, type Scene } from "../kit";
+import { At, Cam, Cells, Egg, INK, Lens, Ovary, project, Signal, Sperm, Uterus, Vessel, type Label, type Paint, type Scene } from "../kit";
 
 const label = (text: string, x: number, y: number, show: number): Label => ({ text, x, y, show });
 
@@ -192,6 +192,8 @@ export const tubalRemoved: Scene = (t, paint) => tubal(t, paint, true);
 
 /* ---------- Emergency pills ---------- */
 
+/** The blood vessel that brings the LH signal. It ends at the ovary. */
+const TO_OVARY = route([[-30, 34], [40, 62], [104, 112], [150, 166], [196, 214]]);
 const LINE = { from: 90, to: 710, y: 520 };
 
 function Example({ t, paint, start, pillAt, works, ulipristal }: { t: number; paint: Paint; start: number; pillAt: number; works: boolean; ulipristal: boolean }) {
@@ -207,16 +209,15 @@ function Example({ t, paint, start, pillAt, works, ulipristal }: { t: number; pa
   const old = seg(t, start + 5, start + 8.4);
   return (
     <g>
+      <Vessel d={TO_OVARY.d} w={40} cap="butt" />
+      <Cells t={t} path={TO_OVARY} count={6} seconds={5} spread={14} size={0.8} o={0.5} />
       <At x={300} y={262} s={1.02}>
         <Ovary paint={paint} t={t} state={{ growth, others: 0.3, release, held: delay }} />
       </At>
       {Array.from({ length: 6 }, (_, i) => {
-        const u = ((i / 6 + t * 0.2) % 1 + 1) % 1;
+        const u = ((i / 6 + t * 0.2) % 1 + 1) % 1, p = TO_OVARY.at(u);
         return (
-          <g key={i} transform={`translate(${lerp(96, 176, u)} ${lerp(64, 178, u)}) rotate(54)`} opacity={lh * Math.min(1, u * 8, (1 - u) * 8)} fill="none" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M-7-10L5 0L-7 10" stroke="#fff" strokeWidth="9" />
-            <path d="M-7-10L5 0L-7 10" stroke={INK.teal} strokeWidth="5" />
-          </g>
+          <Signal key={i} kind="lh" x={p.x} y={p.y} r={p.angle} s={0.95} o={lh * Math.min(1, u * 8, (1 - u) * 8)} />
         );
       })}
       {/* Sperm waiting in the tube. They do not last. */}
@@ -227,8 +228,8 @@ function Example({ t, paint, start, pillAt, works, ulipristal }: { t: number; pa
       <g strokeLinecap="round">
         <path d={`M${LINE.from} ${LINE.y}H${LINE.to}`} stroke="#D9CFD6" strokeWidth="12" />
         <path d={`M${LINE.from} ${LINE.y}H${Math.max(LINE.from + 0.1, now)}`} stroke="#B7A8C2" strokeWidth="12" />
-        <path d={`M${rise} ${LINE.y}H${lerp(due - 24, eggAt - 24, delay)}`} stroke={INK.teal} strokeWidth="12" opacity={lerp(0.85, 0.16, delay)} />
-        {delay > 0 && <path d={`M${lerp(rise, eggAt - 90, delay)} ${LINE.y}H${eggAt - 24}`} stroke={INK.teal} strokeWidth="12" opacity={0.85 * delay} />}
+        <path d={`M${rise} ${LINE.y}H${lerp(due - 24, eggAt - 24, delay)}`} stroke={INK.lh} strokeWidth="12" opacity={lerp(0.85, 0.16, delay)} />
+        {delay > 0 && <path d={`M${lerp(rise, eggAt - 90, delay)} ${LINE.y}H${eggAt - 24}`} stroke={INK.lh} strokeWidth="12" opacity={0.85 * delay} />}
         <circle cx={due} cy={LINE.y} r="19" fill="none" stroke="#B7A8C2" strokeWidth="2.5" strokeDasharray="3 6" opacity={delay} />
         <circle cx={eggAt} cy={LINE.y} r="21" fill="#fff" stroke="#D9AE5C" strokeWidth="2.5" />
         <Egg paint={paint} x={eggAt} y={LINE.y} s={0.72} />
@@ -262,7 +263,8 @@ function emergencyPill(t: number, paint: Paint, ulipristal: boolean) {
     labels: [
       label("Pill taken", pillAt, 574, pulse(t, 0.9, 1.4, 6.6, 7.1)),
       label("Sperm waiting", 628, 116, 1 - seg(t, 1.7, 2.2)),
-      label("LH rise", 470, 472, pulse(t, 1.7, 2.2, 6.4, 6.9)),
+      label("Blood vessel", 96, 196, pulse(t, 1.7, 2.2, 6.4, 6.9)),
+      label("LH rise: the signal", 470, 472, pulse(t, 1.7, 2.2, 6.4, 6.9)),
       label("Egg stays for now", 300, 424, pulse(t, 7, 7.5, 9.4, 9.8)),
       label("Release moves later", 640, 574, pulse(t, 7.2, 7.7, 9.4, 9.8)),
       label(ulipristal ? "Pill taken after release" : "Pill taken after the rise", late - 20, 574, pulse(t, 11, 11.5, 14.6, 15)),

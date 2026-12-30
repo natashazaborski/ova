@@ -1,4 +1,5 @@
 import jsQR from "jsqr";
+import { part } from "./helpers";
 import { expect, test, type Page } from "@playwright/test";
 import { METHOD_IDS } from "../../src/lib/content/ids";
 
@@ -29,7 +30,7 @@ async function expectBlank(page: Page) {
 test("a whole visit: compare, explain, 3D, hand over, end, next person", async ({ page }) => {
   await start(page, IUDS);
   // Explain one difference, then switch. Picture, caption and method agree.
-  await player(page).getByRole("button", { name: "Harmful to sperm" }).click();
+  await part(page, "Copper harms sperm");
   await expect(show(page)).toHaveAttribute("data-clinic-method", "copper-iud");
   await page.getByRole("group", { name: "Method shown" }).getByRole("button", { name: "Hormonal IUD" }).click();
   await expect(show(page)).toHaveAttribute("data-clinic-method", "hormonal-iud");
@@ -37,7 +38,7 @@ test("a whole visit: compare, explain, 3D, hand over, end, next person", async (
   await expect(player(page)).toHaveAttribute("data-step", "mucus");
   await expect(page.locator("[data-clinic-words][data-lit]")).toHaveAttribute("data-clinic-words", "hormonal-iud");
   const caption = await page.locator('[data-clinic-words="hormonal-iud"] p').last().innerText();
-  await expect(player(page).getByText(caption, { exact: true }).first()).toBeVisible();
+  await expect(player(page).locator("[data-caption]")).toHaveText(caption);
 
   await button(page, "3D model").click();
   await expect(page.locator(".viewer")).toHaveAttribute("data-status", "ready", { timeout: 60_000 });
@@ -61,7 +62,7 @@ test("a whole visit: compare, explain, 3D, hand over, end, next person", async (
   await button(page, ROUTES).click();
   await expect(player(page)).toHaveAttribute("data-explainer", "patch");
   await expect(button(page, "3D model")).toHaveCount(0);
-  await player(page).getByRole("button", { name: "Through the skin" }).click();
+  await part(page, "Through your skin");
   await page.getByRole("group", { name: "Method shown" }).getByRole("button", { name: "Vaginal ring" }).click();
   await expect(player(page)).toHaveAttribute("data-step", "wall");
   await expect(page.getByText(/IUD/)).toHaveCount(0);
@@ -178,7 +179,7 @@ test("no AI, sound, tracking or outside requests in a whole visit", async ({ pag
     window.speechSynthesis.speak = count;
   });
   await start(page, IUDS);
-  await player(page).getByRole("button", { name: /Play explanation/ }).click();
+  await player(page).getByRole("button", { name: "Play", exact: true }).click();
   await page.waitForTimeout(600);
   // Selecting words offers nothing here, and there is no question box.
   await page.locator("[data-clinic-words] p").first().selectText();

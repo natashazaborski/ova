@@ -9,6 +9,7 @@ const item = (key: string, title: string, other: string): TakeHomeMethod => ({
   art: null,
   title,
   summary: `A made-up ${title.toLowerCase()} for testing this page.`,
+  plain: null,
   hormones: "Not a medical item",
   benefits: ["Sample benefit one", "Sample benefit two, with a longer line that wraps onto a second row when printed"],
   tradeoffs: ["Sample trade-off one", `Not the same as a ${other.toLowerCase()}`],

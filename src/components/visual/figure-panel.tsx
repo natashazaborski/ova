@@ -1,14 +1,11 @@
 "use client";
 
 import { findExtra, VISUALS, type TargetId, type ViewId } from "@/lib/visual/registry";
-import { Icon } from "../icons";
-import type { MethodId } from "@/lib/content/ids";
-import { AskAbout } from "../ask/ask-here";
 import { Segmented } from "../segmented";
-import { ModelViewer, ModeSwitch } from "../viewer/model-viewer";
+import { Terms } from "../terms/terms";
+import { ModelViewer } from "../viewer/model-viewer";
 import { Stage } from "./stage";
 import { useVisual } from "./visual-context";
-import { scrollBehavior } from "./use-wide";
 
 export function illustrationNote(isDraft: boolean, solid?: ViewId) {
   const review = isDraft ? " Subject to clinical review." : "";
@@ -22,24 +19,14 @@ export function ViewSwitch({ views, view, onChange }: { views: [string, string][
   return <Segmented label="View" options={views} value={view} onChange={onChange} className="w-auto!" />;
 }
 
-/** The figure with its view switch, caption and reset. Used beside the text and inline. */
-export function FigurePanel({ inline = false, switcher = false }: { inline?: boolean; switcher?: boolean }) {
+/** The labelled still drawing or the 3D model, with the guide's own sentence for the part chosen. */
+export function FigurePanel() {
   const { title, isDraft, can3d, targets, state, dispatch } = useVisual();
   const visual = VISUALS[state.methodId];
   const solid = can3d && state.mode === "3d";
   const current = targets.find((t) => t.id === state.targetId) ?? null;
-  const extra = current ? null : findExtra(state.methodId, state.targetId);
-  const chosen = current ?? extra;
+  const chosen = current ?? findExtra(state.methodId, state.targetId);
   const select = (id: TargetId) => dispatch({ type: "focus", targetId: id });
-
-  const reveal = (element: HTMLElement | null, block: ScrollLogicalPosition) => {
-    const details = element?.closest("details");
-    if (details) details.open = true;
-    element?.scrollIntoView({ block, behavior: scrollBehavior() });
-    element?.focus({ preventScroll: true });
-  };
-  const goToPassage = () => reveal(document.querySelector<HTMLElement>(`[data-passage="${current?.passageId}"]`), "center");
-  const goDeeper = () => reveal(document.querySelector<HTMLElement>(`#${state.methodId}-${chosen?.section} details .passage`), "center");
 
   const drawing = (
     <Stage
@@ -55,40 +42,24 @@ export function FigurePanel({ inline = false, switcher = false }: { inline?: boo
 
   return (
     <div className="flex w-full flex-col items-center">
-      <div className={inline ? "w-full max-w-[30rem]" : "w-[min(100%,calc(100dvh-28rem))] min-w-[17rem]"}>
-        {solid ? <ModelViewer state={state} dispatch={dispatch} title={title} memoryKey={state.methodId} drawing={drawing} /> : drawing}
-      </div>
-      <div className="mt-2 flex min-h-[50px] flex-wrap items-center justify-center gap-x-3 gap-y-2">
+      <div className="w-full max-w-[27rem]">{solid ? <ModelViewer state={state} dispatch={dispatch} title={title} memoryKey={state.methodId} drawing={drawing} /> : drawing}</div>
+      <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
         <ViewSwitch views={Object.entries(visual.views)} view={state.view} onChange={(view) => dispatch({ type: "view", view: view as ViewId })} />
-        {switcher && can3d && <ModeSwitch state={state} dispatch={dispatch} />}
         {(chosen || solid) && (
           <button type="button" onClick={() => dispatch({ type: "reset" })} className="link-action text-[0.9375rem]">
             {solid ? "Reset view" : "Reset"}
           </button>
         )}
       </div>
-      <div aria-live="polite" className={`mt-3 w-full max-w-[30rem] text-center ${inline ? "" : "min-h-[8.5rem]"}`}>
+      <div aria-live="polite" className="mt-2 min-h-[4rem] w-full max-w-[30rem] text-center">
         {state.missing && <p>There is no drawing for that yet. The explanation is in the text.</p>}
         {chosen && (
           <p key={chosen.id} className="stage-caption">
             <span className="block font-semibold text-action">{chosen.name}</span>
-            {current?.passage ?? "This guide does not describe this part yet."}
+            {current?.passage ? <Terms text={current.passage} /> : "This guide does not describe this part yet."}
           </p>
         )}
-        {chosen && !inline && (
-          <span className="flex flex-wrap justify-center gap-x-5">
-            {current?.passageId && (
-              <button type="button" onClick={goToPassage} className="link-action text-[0.9375rem]">
-                Find it in the text <Icon name="arrow" className="size-4" />
-              </button>
-            )}
-            <button type="button" onClick={goDeeper} className="link-action text-[0.9375rem]">
-              Go deeper
-            </button>
-            {state.methodId !== "anatomy" && <AskAbout slotId={`${state.methodId}-how-ask`} phrase={chosen.name} methodId={state.methodId as MethodId} />}
-          </span>
-        )}
-        <p className={`text-sm text-ink-soft ${chosen ? "" : "mt-1"}`}>{illustrationNote(isDraft, solid ? state.view : undefined)}</p>
+        <p className="mt-1 text-sm text-ink-soft">{illustrationNote(isDraft, solid ? state.view : undefined)}</p>
       </div>
     </div>
   );

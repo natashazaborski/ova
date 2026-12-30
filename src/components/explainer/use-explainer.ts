@@ -16,20 +16,15 @@ export type ExplainerPlayer = {
   select: (id: string, anchor?: Anchor) => void;
   /** Opens a version on one step, still or playing just that step. */
   cue: (id: string, stepId: string, play?: boolean) => boolean;
+  /** Opens a version from its beginning, paused. */
+  open: (id: string) => void;
   save: () => () => void;
 };
 
 /** One playhead per version, so each keeps its place while others are open. */
-export function useExplainer(versions: ExplainerContent[], first?: { id: string; anchor: Anchor }): ExplainerPlayer | null {
-  const [id, setId] = useState(first?.id ?? versions[0]?.id);
-  const [clocks] = useState(() => new Map(versions.map((e) => {
-    const clock = new ExplainerClock(e.duration);
-    if (first?.id === e.id) {
-      const step = matchingStep(e, first.anchor);
-      clock.park(step.still, step.start);
-    }
-    return [e.id, clock] as const;
-  })));
+export function useExplainer(versions: ExplainerContent[], first?: string): ExplainerPlayer | null {
+  const [id, setId] = useState(first ?? versions[0]?.id);
+  const [clocks] = useState(() => new Map(versions.map((e) => [e.id, new ExplainerClock(e.duration)] as const)));
   const explainer = versions.find((e) => e.id === id) ?? versions[0];
   const clock = explainer && clocks.get(explainer.id);
 
@@ -66,6 +61,11 @@ export function useExplainer(versions: ExplainerContent[], first?: { id: string;
     },
     [versions, clocks, clock],
   );
+  const open = useCallback((nextId: string) => {
+    clocks.forEach((c) => c.pause());
+    clocks.get(nextId)?.seek(0);
+    setId(nextId);
+  }, [clocks]);
   const save = useCallback(() => {
     const times = [...clocks].map(([key, c]) => [key, c.time] as const);
     return () => {
@@ -90,7 +90,7 @@ export function useExplainer(versions: ExplainerContent[], first?: { id: string;
     };
   }, [clocks]);
 
-  return useMemo(() => (explainer && clock ? { explainer, versions, clock, act, select, cue, save } : null), [explainer, versions, clock, act, select, cue, save]);
+  return useMemo(() => (explainer && clock ? { explainer, versions, clock, act, select, cue, open, save } : null), [explainer, versions, clock, act, select, cue, open, save]);
 }
 
 export const useClockTime = (clock: ExplainerClock) =>
@@ -103,9 +103,9 @@ export const useClockTime = (clock: ExplainerClock) =>
 /** Changes only when the step, play state or loop setting changes. */
 export function useClockState(player: ExplainerPlayer) {
   const { clock, explainer } = player;
-  const read = () => `${stepAt(explainer.steps, clock.time)}|${clock.playing ? 1 : 0}|${clock.loop ? 1 : 0}|${clock.time > 0 ? 1 : 0}`;
-  const [step, playing, loop, started] = useSyncExternalStore(clock.subscribe, read, () => "0|0|1|0").split("|").map(Number);
-  return { step, playing: Boolean(playing), loop: Boolean(loop), started: Boolean(started) };
+  const read = () => `${stepAt(explainer.steps, clock.time)}|${clock.playing ? 1 : 0}|${clock.loop ? 1 : 0}|${clock.time > 0 ? 1 : 0}|${clock.rate}`;
+  const [step, playing, loop, started, rate] = useSyncExternalStore(clock.subscribe, read, () => "0|0|0|0|1").split("|").map(Number);
+  return { step, playing: Boolean(playing), loop: Boolean(loop), started: Boolean(started), rate };
 }
 
 /** What an animation says about itself when nothing else shares its frame. */

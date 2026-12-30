@@ -1,16 +1,17 @@
 import type { Anchor, Explainer, SceneId } from "./steps";
 
 /**
- * Every animated explanation: which scene, how long, and its named steps.
- * Step names, captions and sources are draft medical text, so they live in
- * content/drafts and reach the page only through the server.
+ * Every animated explanation: which scene, and where each step sits in the
+ * drawing's own time. The words set the pace (see `fitToWords`). Step names,
+ * captions and sources are draft medical text, so they live in content/drafts
+ * and reach the page only through the server.
  */
 type StepInput = [id: string, anchor: Anchor | null, end: number, still?: number];
 
-function explainer(id: string, methodId: Explainer["methodId"], sceneId: SceneId, steps: StepInput[], extra: Partial<Pick<Explainer, "variant" | "target3d" | "note">> = {}): Explainer {
+function explainer(id: string, methodId: Explainer["methodId"], sceneId: SceneId, steps: StepInput[], extra: Partial<Pick<Explainer, "variant" | "target3d" | "note" | "level">> = {}): Explainer {
   let start = 0;
   const built = steps.map(([stepId, anchor, end, still = end - 0.5]) => {
-    const step = { id: stepId, anchor, start, end, still };
+    const step = { id: stepId, anchor, start, end, still, from: start, to: end };
     start = end;
     return step;
   });
@@ -18,6 +19,7 @@ function explainer(id: string, methodId: Explainer["methodId"], sceneId: SceneId
     id,
     methodId,
     variant: null,
+    level: "simple",
     sceneId,
     duration: start,
     steps: built,
@@ -28,22 +30,35 @@ function explainer(id: string, methodId: Explainer["methodId"], sceneId: SceneId
   };
 }
 
+/** The five methods that work through the blood tell one story the same way. */
+const throughBlood = (first: string): StepInput[] => [
+  [first, "delivery", 7, 5.4],
+  ["messenger", "act", 13.5, 12.6],
+  ["ovary", "effect", 20.5, 19.4],
+  ["outcome", "effect", 28, 26.5],
+];
+const SCIENCE: StepInput[] = [
+  ["usual", null, 11, 8.9],
+  ["quiet", "act", 18.5, 17.4],
+  ["ovary", "effect", 25, 24],
+  ["thicker", "effect", 33, 32],
+];
+const science = (methodId: Explainer["methodId"], sceneId: SceneId) =>
+  explainer(`${methodId}.science`, methodId, sceneId, SCIENCE, { level: "science", note: "One made-up example. The line shows a pattern, not amounts. Bodies vary." });
+
+const TIMELINE = "An example only. The line has no dates, because everyone’s timing differs.";
+
 export const EXPLAINERS: Explainer[] = [
-  explainer("combined-pill", "combined-pill", "combined-route", [
-    ["gut", "delivery", 5.2, 4.2],
-    ["brain", "act", 10.2],
-    ["ovary", "effect", 14.4],
-  ]),
-  explainer("patch", "patch", "patch-skin-route", [
-    ["skin", "delivery", 5.2, 4.4],
-    ["brain", "act", 10.2],
-    ["ovary", "effect", 14.4],
-  ]),
-  explainer("ring", "ring", "ring-wall-route", [
-    ["wall", "delivery", 6, 5],
-    ["brain", "act", 10.8],
-    ["ovary", "effect", 14.8],
-  ]),
+  explainer("combined-pill", "combined-pill", "combined-route", throughBlood("gut")),
+  explainer("patch", "patch", "patch-skin-route", throughBlood("skin")),
+  explainer("ring", "ring", "ring-wall-route", throughBlood("wall")),
+  explainer("shot", "shot", "shot-depot", throughBlood("depot")),
+  explainer("implant", "implant", "implant-arm", throughBlood("arm")),
+  science("combined-pill", "science-combined"),
+  science("patch", "science-patch"),
+  science("ring", "science-ring"),
+  science("shot", "science-shot"),
+  science("implant", "science-implant"),
   explainer("mini-pill.norethindrone", "mini-pill", "mini-norethindrone", [
     ["gut", "delivery", 4.4, 3.2],
     ["mucus", "act", 9.8],
@@ -54,17 +69,6 @@ export const EXPLAINERS: Explainer[] = [
     ["mucus", "act", 9.8],
     ["ovary", "effect", 14.8],
   ], { variant: "Drospirenone" }),
-  explainer("shot", "shot", "shot-depot", [
-    ["depot", "delivery", 5.6, 4.4],
-    ["brain", "act", 10.4],
-    ["ovary", "effect", 14.6],
-  ]),
-  explainer("implant", "implant", "implant-arm", [
-    ["arm", "delivery", 5.6, 4.6],
-    ["brain", "act", 10.2],
-    ["ovary", "effect", 13.2],
-    ["mucus", "effect", 17.4],
-  ]),
   explainer("hormonal-iud", "hormonal-iud", "iud-hormonal-local", [
     ["place", "delivery", 4.4, 3.6],
     ["mucus", "act", 9.4],
@@ -90,12 +94,12 @@ export const EXPLAINERS: Explainer[] = [
     ["time", "delivery", 4.8],
     ["delay", "act", 10],
     ["limit", "effect", 14.6],
-  ], { variant: "Levonorgestrel", note: "An example only. The line has no dates, because everyone’s timing differs." }),
+  ], { variant: "Plan B type pill", note: TIMELINE }),
   explainer("emergency.ulipristal", "emergency", "emergency-ulipristal", [
     ["time", "delivery", 4.8],
     ["delay", "act", 10],
     ["limit", "effect", 14.6],
-  ], { variant: "Ulipristal", note: "An example only. The line has no dates, because everyone’s timing differs." }),
+  ], { variant: "Ulipristal", note: TIMELINE }),
   explainer("emergency.copper", "emergency", "emergency-copper", [
     ["place", "delivery", 4.4],
     ["sperm", "act", 9.8],

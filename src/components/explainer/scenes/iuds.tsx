@@ -53,7 +53,7 @@ export const hormonalIud: Scene = (t, paint) => {
           <path d={CAVITY} fill="none" stroke="#fff" strokeWidth="1.6" strokeDasharray="4 4" strokeLinecap="round" opacity={0.95 * pulse(t, 9.9, 10.5, 12.9, 13.4)} />
           <Device kind="hormonal" />
           {spread.map((path, i) => (
-            <Flow key={i} t={t} path={path} kind="progestin" count={4} start={0.5 + (i % 11) * 0.26} gap={3.4} travel={2.6} s={0.4} />
+            <Flow key={i} t={t} path={path} kind="hormone" count={4} start={0.5 + (i % 11) * 0.26} gap={3.4} travel={2.6} s={0.4} />
           ))}
         </Cam>
         <g stroke={INK.teal} opacity={pulse(t, 10.4, 10.9, 12.6, 13)}>
@@ -71,8 +71,8 @@ export const hormonalIud: Scene = (t, paint) => {
       </>
     ),
     labels: [
-      label("Progestin, released here", device.x, device.y - 60, pulse(t, 0.4, 0.9, 3.9, 4.4)),
-      label("Mucus, enlarged", 580, 540, pulse(t, 5.6, 6.1, 9.2, 9.6)),
+      label("Hormone, released here", device.x, device.y - 60, pulse(t, 0.4, 0.9, 3.9, 4.4)),
+      label("Fluid at the cervix, enlarged", 580, 540, pulse(t, 5.6, 6.1, 9.2, 9.6)),
       label("Lining gets thinner", 690, 424, pulse(t, 10.3, 10.8, 12.8, 13.2)),
       label("An egg may still be released", 580, 540, pulse(t, 14.4, 14.9, 16.6, 17)),
     ],

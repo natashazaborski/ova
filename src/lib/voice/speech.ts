@@ -10,9 +10,6 @@ export const pickVoice = (voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice 
 export const speakable = (text: string) => text.replace(/\b(?:VERY |UN)?(?:COMMON|RARE)\b/g, (m) => m[0] + m.slice(1).toLowerCase()).replace(/\s+/g, " ").trim();
 
 const RATE = 0.96;
-/** Roughly how long a sentence takes to say, in seconds. */
-export const secondsToSay = (text: string) => speakable(text).split(" ").length / (2.7 * RATE) + 0.4;
-
 /** A voice that has not begun by now is not going to. */
 const STALLED = 3500;
 
@@ -120,5 +117,5 @@ export class Reader {
 }
 
 let shared: Reader | null = null;
-/** One voice for the whole page, so an answer and an animation never overlap. */
+/** One voice for the whole page, so two answers never overlap. */
 export const pageReader = () => (shared ??= new Reader());

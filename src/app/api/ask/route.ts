@@ -4,7 +4,7 @@ import { groqSettings, planWithGroq } from "@/lib/ask/groq";
 import { createLimiter } from "@/lib/ask/limit";
 import { respond, type Loaded } from "@/lib/ask/respond";
 import { askRequestSchema, type AskStatus } from "@/lib/ask/types";
-import { getExplainerCaptions, getLibrary } from "@/lib/content/library";
+import { getExplainerCaptions, getLibrary, getPlain } from "@/lib/content/library";
 import { voiceSettings } from "@/lib/voice/transcribe";
 import { getSharedGuidance } from "@/lib/content/selectors";
 
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
     if (!parsed.success) return refuse("not-understood", 400);
 
     const library = getLibrary();
-    const loaded: Loaded = library && { corpus: buildCorpus(library.library, getExplainerCaptions()), stage: library.stage };
+    const loaded: Loaded = library && { corpus: buildCorpus(library.library, getExplainerCaptions(), getPlain()), stage: library.stage };
     const settings = parsed.data.mode === "groq" ? groqSettings() : null;
     const allowed = settings && outside(visitor);
     return send(await respond(parsed.data, loaded, allowed ? (turn, question) => planWithGroq(turn, question, settings, request.signal) : null));

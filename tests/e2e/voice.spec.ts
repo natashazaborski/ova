@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { askOva, open, open3d } from "./helpers";
 
 /**
  * A made-up microphone and a made-up transcription service. No real sound is
@@ -88,14 +89,13 @@ async function speak(page: Page, text: string) {
 async function openPatchAndRing(page: Page) {
   await page.goto("/compare?a=patch&b=ring");
   await expect(player(page).locator("svg[data-scene]")).toBeVisible();
-  await page.locator('[data-row="mechanism"]').getByRole("group", { name: "Method playing" }).getByRole("button", { name: "Patch" }).click();
-  await page.getByRole("button", { name: "Ask about how they work" }).click();
+  await askOva(page);
 }
 async function openCopper3d(page: Page) {
   await page.goto("/birth-controls/copper-iud");
-  await page.getByRole("button", { name: "3D model" }).click();
+  await open3d(page);
   await expect(viewer(page)).toHaveAttribute("data-status", "ready", { timeout: 60_000 });
-  await page.getByRole("button", { name: "Ask about How it works" }).click();
+  await askOva(page);
 }
 
 test("speak, check, ask, follow up, and hear the answer only on request", async ({ page }) => {
@@ -105,33 +105,31 @@ test("speak, check, ask, follow up, and hear the answer only on request", async 
   // Speaking alone asks nothing and moves nothing.
   expect(questions).toBe(0);
   expect(await page.evaluate(() => window.fake.live)).toBe(0);
-  await expect(player(page)).toHaveAttribute("data-step", "skin");
+  await expect(player(page)).toHaveAttribute("data-step", "delivery");
   await button(page, "Ask").click();
-  await expect(answer(page)).toContainText("through the skin straight into the blood");
-  await expect(player(page)).toHaveAttribute("data-step", "skin");
-  await expect(answer(page).getByRole("link", { name: /^Source/ })).toBeVisible();
+  await expect(answer(page)).toContainText("through your skin and into your blood");
+  await expect(player(page)).toHaveAttribute("data-step", "patch");
 
   expect(await page.evaluate(() => window.fake.spoken)).toEqual([]);
   await button(page, "Read aloud").click();
   const said = await page.evaluate(() => window.fake.spoken.join(" "));
-  expect(said).toContain("Hormones move through the skin");
+  expect(said).toContain("Hormones pass from the patch");
   expect(said).toContain("not clinically reviewed");
   expect(said).not.toMatch(/Source|Show me how/);
   // Opening the microphone silences it first.
   await speak(page, "What about the ring?");
   expect(await page.evaluate(() => window.fake.cancelled)).toBeGreaterThan(0);
   await button(page, "Ask").click();
-  await expect(player(page)).toHaveAttribute("data-explainer", "ring");
-  await expect(player(page)).toHaveAttribute("data-step", "wall");
+  await expect(player(page)).toHaveAttribute("data-step", "ring");
   expect(page.url()).toContain("a=patch&b=ring");
   await speak(page, "Go back one step.");
-  await button(page, "Ask").click();
-  await expect(notice(page)).toContainText("is the first step");
+  await button(page, "Previous step").or(button(page, "Ask")).click();
+  await expect(player(page)).toHaveAttribute("data-step", "patch");
   await speak(page, "Next step");
   await button(page, "Next step").click();
-  await expect(player(page)).toHaveAttribute("data-step", "brain");
-  await button(page, "Undo").first().click();
-  await expect(player(page)).toHaveAttribute("data-step", "wall");
+  await expect(player(page)).toHaveAttribute("data-step", "ring");
+  await notice(page).getByRole("button", { name: "Undo" }).click();
+  await expect(player(page)).toHaveAttribute("data-step", "patch");
   expect(uploads).toBe(4);
 });
 
@@ -178,18 +176,18 @@ test("the same commands work when typed", async ({ page }) => {
 });
 
 test("a misheard method is corrected before anything is asked", async ({ page }) => {
-  await page.goto("/birth-controls/patch");
-  await page.getByRole("button", { name: "Ask about How it works" }).click();
+  await open(page, "/birth-controls/patch");
+  await askOva(page);
   await speak(page, "Does the ring stop ovulation?");
   await box(page).fill("Does the shot stop ovulation?");
   await button(page, "Ask").click();
-  await expect(answer(page).getByRole("link", { name: /^Source: Depo/ })).toBeVisible();
+  await expect(answer(page)).toContainText("The hormone in the shot");
   expect(questions).toBe(1);
 });
 
 test("never overwrites typed words without asking", async ({ page }) => {
-  await page.goto("/birth-controls/patch");
-  await page.getByRole("button", { name: "Ask about How it works" }).click();
+  await open(page, "/birth-controls/patch");
+  await askOva(page);
   await box(page).fill("My own words");
   words.push("Does it stop ovulation?");
   await button(page, "Ask by voice").click();
@@ -202,24 +200,23 @@ test("never overwrites typed words without asking", async ({ page }) => {
   await expect(box(page)).toHaveValue("My own words");
 });
 
-test("asks again if the method changed while speaking", async ({ page }) => {
-  await openPatchAndRing(page);
-  words.push("How does it work?");
+test("asks again if the kind changed while speaking", async ({ page }) => {
+  await page.goto("/birth-controls/mini-pill");
+  await expect(player(page).locator("svg[data-scene]")).toBeVisible();
+  await askOva(page);
+  words.push("Does it stop ovulation?");
   await button(page, "Ask by voice").click();
   await button(page, "Use microphone").click();
-  await page.locator('[data-row="mechanism"]').getByRole("group", { name: "Method playing" }).getByRole("button", { name: "Vaginal ring" }).evaluate((el: HTMLElement) => el.click());
+  await player(page).getByRole("button", { name: "Drospirenone", exact: true }).evaluate((el: HTMLElement) => el.click());
   await page.waitForTimeout(300);
   await button(page, "Stop and transcribe").click();
   await expect(panel(page).getByRole("alert")).toContainText("Which did you mean?");
   await expect(panel(page).locator("button[type=submit]")).toBeDisabled();
-  await button(page, "Patch").click();
-  await button(page, "Ask").click();
-  await expect(player(page)).toHaveAttribute("data-explainer", "patch");
 });
 
 test("denied, late, silent, discarded and limited recordings all end safely", async ({ page }) => {
   await page.goto("/birth-controls/ring");
-  await page.getByRole("button", { name: "Ask about How it works" }).click();
+  await askOva(page);
   await page.evaluate(() => (window.micMode = "wait"));
   await button(page, "Ask by voice").click();
   expect(await page.evaluate(() => window.fake.opened)).toBe(0);
@@ -247,13 +244,13 @@ test("denied, late, silent, discarded and limited recordings all end safely", as
   // Typing never stopped working.
   await box(page).fill("How does it work?");
   await page.keyboard.press("Enter");
-  await expect(answer(page)).toContainText("no egg is released");
+  await expect(answer(page)).toContainText("stop an ovary from releasing an egg");
 });
 
 test("ten rounds of recording and closing leave nothing open", async ({ page }) => {
   await page.goto("/birth-controls/patch");
   for (let i = 0; i < 10; i++) {
-    await page.getByRole("button", { name: "Ask about How it works" }).click();
+    await askOva(page);
     await button(page, "Ask by voice").click();
     if (i === 0) await button(page, "Use microphone").click();
     await expect(button(page, "Stop and transcribe")).toBeVisible();
@@ -265,15 +262,15 @@ test("ten rounds of recording and closing leave nothing open", async ({ page }) 
 });
 
 test("urgent words never wait for voice, and stopping needs no server", async ({ page }) => {
-  await page.goto("/birth-controls/patch");
-  await page.getByRole("button", { name: "Ask about How it works" }).click();
+  await open(page, "/birth-controls/patch");
+  await askOva(page);
   await speak(page, "I have chest pain");
   await button(page, "Ask").click();
   await expect(page.locator("[data-ask-care]")).toHaveAttribute("data-ask-care", "urgent");
   expect(questions).toBe(0);
   await box(page).fill("How does it work?");
   await page.keyboard.press("Enter");
-  await button(page, "Play this step").click();
+  await button(page, "Play this part").click();
   await expect(player(page)).toHaveAttribute("data-playing", "true");
   await page.route("**/api/**", (r) => r.abort());
   await button(page, "Stop").click();
@@ -281,14 +278,14 @@ test("urgent words never wait for voice, and stopping needs no server", async ({
 });
 
 test("plainer words, the science, and going back", async ({ page }) => {
-  await page.goto("/birth-controls/patch");
-  await page.getByRole("button", { name: "Ask about How it works" }).click();
+  await open(page, "/birth-controls/patch");
+  await askOva(page);
   await box(page).fill("How does it get into my body?");
   await page.keyboard.press("Enter");
-  await expect(answer(page)).toContainText("first pass");
+  await expect(answer(page)).toContainText("Hormones pass from the patch");
   await box(page).fill("Explain that more simply.");
   await page.keyboard.press("Enter");
-  await expect(answer(page)).toContainText("Hormones move from the patch");
+  await expect(answer(page)).toContainText("simplest way");
   await expect(player(page)).toHaveAttribute("data-step", "skin");
   await box(page).fill("Show me the science.");
   await page.keyboard.press("Enter");
@@ -302,8 +299,8 @@ test("plainer words, the science, and going back", async ({ page }) => {
 
 test("voice off means no microphone button at all", async ({ page }) => {
   await page.route("**/api/ask", (r) => (r.request().method() === "GET" ? r.fulfill({ json: { stage: "draft", groq: false, voice: "off", emergency: null } }) : r.continue()));
-  await page.goto("/birth-controls/patch");
-  await page.getByRole("button", { name: "Ask about How it works" }).click();
+  await open(page, "/birth-controls/patch");
+  await askOva(page);
   await expect(box(page)).toBeVisible();
   await expect(panel(page).getByRole("button", { name: "Ask by voice" })).toHaveCount(0);
 });

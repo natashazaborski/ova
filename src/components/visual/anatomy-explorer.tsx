@@ -87,7 +87,7 @@ export function AnatomyExplorer({ definitions, guides, isDraft }: { definitions:
         </ul>
         <div aria-live="polite" className="mt-3 min-h-[4.5rem] max-w-[28rem]">
           {current && definitions[current.id] && <p>{definitions[current.id]}</p>}
-          {current && <AskAbout slotId="anatomy-parts" phrase={current.name} />}
+          {current && <AskAbout phrase={current.name} />}
           <p className="text-sm text-ink-soft">
             Left and right are the person’s own. {illustrationNote(isDraft, solid ? (state.view === "cutaway" ? "body" : "cutaway") : undefined)}
           </p>

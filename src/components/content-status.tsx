@@ -13,6 +13,12 @@ export function DraftBadge({ stage }: { stage: LoadedLibrary["stage"] }) {
   );
 }
 
+/** The same notice in one quiet line, always on screen with the title. */
+export function DraftNote({ stage }: { stage: LoadedLibrary["stage"] }) {
+  if (stage !== "draft") return null;
+  return <p className="text-[0.9375rem] font-medium text-ink-soft">Draft for clinical review</p>;
+}
+
 /** Shown wherever this environment has no content it is allowed to show. */
 export function Unpublished({ title }: { title: string }) {
   return (

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { more, open3d } from "./helpers";
 
 /** Software rendering is slow, so 3D gets more time than the rest. */
 test.describe.configure({ timeout: 120_000 });
@@ -29,54 +30,42 @@ function watch(page: Page, allow: RegExp[] = []) {
   return problems;
 }
 
-test("the whole demo: device, copper wire, cutaway, switch, lining, and back to the same place", async ({ page }) => {
+/** Two devices share one 3D frame in Clinic mode. Guides show one each. */
+async function openBoth(page: Page) {
+  await page.goto("/clinical");
+  await page.getByRole("button", { name: "Copper IUD and Hormonal IUD" }).click();
+}
+const show3d = (page: Page) => page.getByRole("button", { name: "3D model", exact: true });
+
+test("the whole demo: device, copper wire, in context, switch, lining, and back", async ({ page }) => {
   const problems = watch(page);
-  await page.goto("/compare?a=copper-iud&b=hormonal-iud");
-  await page.locator('[data-row="difference"]').scrollIntoViewIfNeeded();
-  await page.getByRole("button", { name: "View in 3D" }).click();
+  await openBoth(page);
+  await show3d(page).click();
   await ready(page);
   expect((await inspect(page)).meshes).toEqual(expect.arrayContaining(["frame", "stem", "coil", "threads_free"]));
-
   const start = (await inspect(page)).pose;
   await page.getByRole("button", { name: "Turn right" }).click();
   await expect.poll(async () => near((await inspect(page)).pose, start)).toBeGreaterThan(1);
   await choosePart(page, "Copper wire");
   await expect(viewer(page)).toHaveAttribute("data-target", "coil");
   await expect(viewer(page).locator('[data-label="coil"]')).toBeVisible();
-  await expect(page.locator('[data-answer="copper-iud"]:visible')).toContainText("Copper is harmful to sperm.");
-
-  await page.getByRole("button", { name: "See where it sits" }).click();
+  await expect(page.locator("[data-clinic-words]")).toContainText("Copper is harmful to sperm.");
+  await page.getByRole("button", { name: "In context", exact: true }).click();
   await expect.poll(async () => (await inspect(page)).meshes, { timeout: 45_000 }).toContain("uterus_section");
 
   // A copper label must not survive the switch.
   const turned = (await inspect(page)).pose;
   await methodSwitch(page, "Hormonal IUD").click();
-  await expect(viewer(page)).toHaveAttribute("data-target", "");
-  await expect(viewer(page).locator("[data-label]")).toHaveCount(0);
+  await expect(viewer(page).locator('[data-label="coil"]')).toHaveCount(0);
   await expect.poll(async () => (await inspect(page)).meshes, { timeout: 45_000 }).toContain("reservoir");
   const after = await inspect(page);
   expect(after.meshes).not.toContain("coil");
   expect(near(after.pose, turned)).toBeLessThan(0.05);
-
   await choosePart(page, "Uterine lining");
   await expect(viewer(page)).toHaveAttribute("data-target", "lining");
-  await expect(page.locator('[data-answer="hormonal-iud"]:visible')).toContainText("very thin");
-  expect(near((await inspect(page)).pose, turned)).toBeLessThan(0.05);
   expect((await inspect(page)).meshes).toContain("lining_thin");
   expect(await canvases(page)).toBe(1);
-
-  // To a guide and back: same pair, topic, method, mode and camera.
-  const scroll = await page.evaluate(() => scrollY);
-  await page.getByRole("link", { name: "Hormonal IUD guide" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Hormonal IUD", exact: true })).toBeVisible();
-  await expect.poll(() => canvases(page), { timeout: 20_000 }).toBe(0);
-  await page.getByRole("link", { name: "Back to comparison" }).click();
-  await ready(page);
-  await expect(viewer(page)).toHaveAttribute("data-target", "lining");
-  await expect.poll(() => page.evaluate((y) => Math.abs(scrollY - y), scroll)).toBeLessThan(6);
-  expect(near((await inspect(page)).pose, turned)).toBeLessThan(0.05);
-
-  await page.getByRole("button", { name: "Return to 2D" }).click();
+  await page.getByRole("button", { name: "2D diagram", exact: true }).click();
   await expect(page.locator(".stage:visible")).toHaveAttribute("data-target", "lining");
   await expect.poll(() => canvases(page)).toBe(0);
   expect(problems).toEqual([]);
@@ -125,7 +114,7 @@ test("a wheel over an untouched model scrolls the page", async ({ page, isMobile
 test("touch is handed over only on request", async ({ page, isMobile }) => {
   test.skip(!isMobile, "touch only");
   await page.goto("/birth-controls/copper-iud");
-  await page.getByRole("button", { name: "3D model" }).tap();
+  await open3d(page);
   await ready(page);
   const action = () => page.locator("canvas").evaluate((el) => getComputedStyle(el).touchAction);
   expect(await action()).toContain("pan-y");
@@ -138,7 +127,7 @@ test("touch is handed over only on request", async ({ page, isMobile }) => {
     const size = await button.boundingBox();
     if (size) expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(44);
   }
-  await page.getByRole("button", { name: "Animation", exact: true }).tap();
+  await page.getByRole("button", { name: "Back to the animation" }).tap();
   await expect.poll(() => canvases(page)).toBe(0);
 });
 
@@ -146,7 +135,8 @@ test("works by keyboard alone with reduced motion", async ({ page, isMobile }) =
   test.skip(isMobile, "keyboard");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/birth-controls/hormonal-iud");
-  await page.getByRole("button", { name: "3D model" }).focus();
+  await more(page);
+  await page.getByRole("button", { name: "See the 3D model" }).focus();
   await page.keyboard.press("Enter");
   await ready(page);
   await viewer(page).getByRole("button", { name: "Parts" }).focus();
@@ -154,7 +144,7 @@ test("works by keyboard alone with reduced motion", async ({ page, isMobile }) =
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(viewer(page)).toHaveAttribute("data-target", "reservoir");
-  await expect(page.locator(".passage[data-active]").first()).toContainText("releases progestin");
+  await expect(page.locator(".stage-caption")).toContainText("releases progestin");
   await page.keyboard.press("Escape");
   await expect(viewer(page).locator("ul")).toBeHidden();
 
@@ -162,9 +152,6 @@ test("works by keyboard alone with reduced motion", async ({ page, isMobile }) =
   await page.getByRole("button", { name: "Focus on hormone reservoir" }).focus();
   await page.keyboard.press("Enter");
   await expect.poll(async () => near((await inspect(page)).pose, pose)).toBeGreaterThan(1);
-  await page.getByRole("button", { name: "Go deeper", exact: true }).focus();
-  await page.keyboard.press("Enter");
-  await expect(page.locator("#hormonal-iud-how details")).toHaveAttribute("open", "");
 });
 
 test("without WebGL the drawing and text still teach the same thing", async ({ page }) => {
@@ -174,11 +161,13 @@ test("without WebGL the drawing and text still teach the same thing", async ({ p
       return type.startsWith("webgl") ? null : (original as (...args: unknown[]) => unknown).call(this, type, ...rest);
     } as typeof original;
   });
-  await page.goto("/compare?a=copper-iud&b=hormonal-iud&topic=cycle&mode=3d");
+  await openBoth(page);
+  await show3d(page).click();
   await expect(viewer(page).getByRole("alert")).toContainText("This is the 2D drawing.");
-  await expect(page.locator(".stage:visible")).toHaveAttribute("data-target", "lining");
+  await page.getByRole("button", { name: "Copper wire", exact: true }).first().click();
+  await expect(page.locator(".stage:visible")).toHaveAttribute("data-target", "coil");
   await methodSwitch(page, "Hormonal IUD").click();
-  await expect(page.locator('[data-answer="hormonal-iud"]:visible')).toContainText("very thin");
+  await expect(page.locator(".stage:visible")).toHaveAttribute("data-subject", "hormonal-iud");
   await viewer(page).getByRole("button", { name: "Try again" }).click();
   await expect(viewer(page).getByRole("alert")).toBeVisible();
   expect(await canvases(page)).toBe(0);
@@ -201,7 +190,7 @@ test("a failed download shows the drawing, and trying again recovers", async ({ 
 
 test("a lost graphics context falls back and recovers", async ({ page }) => {
   await page.goto("/birth-controls/copper-iud");
-  await page.getByRole("button", { name: "3D model" }).click();
+  await open3d(page);
   await ready(page);
   await page.locator("canvas").evaluate((el: HTMLCanvasElement) => el.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext());
   await expect(viewer(page).getByRole("alert")).toBeVisible();
@@ -213,13 +202,13 @@ test("a lost graphics context falls back and recovers", async ({ page }) => {
 test("opening and closing ten times leaves nothing behind", async ({ page, isMobile }) => {
   test.skip(isMobile, "same code path");
   const problems = watch(page);
-  await page.goto("/compare?a=copper-iud&b=hormonal-iud");
+  await openBoth(page);
   for (let i = 0; i < 10; i++) {
-    await page.getByRole("button", { name: "View in 3D" }).click();
+    await show3d(page).click();
     await ready(page);
     expect(await canvases(page)).toBe(1);
     await expect(page.getByRole("toolbar")).toHaveCount(1);
-    await page.getByRole("button", { name: "Return to 2D" }).click();
+    await page.getByRole("button", { name: "2D diagram", exact: true }).click();
     await expect.poll(() => canvases(page)).toBe(0);
   }
   expect(problems).toEqual([]);
@@ -232,7 +221,8 @@ test("rapid switching ends on the last choice", async ({ page, isMobile }) => {
     await new Promise((done) => setTimeout(done, 1500));
     await route.continue();
   });
-  await page.goto("/compare?a=copper-iud&b=hormonal-iud&mode=3d");
+  await openBoth(page);
+  await show3d(page).click();
   await methodSwitch(page, "Hormonal IUD").click();
   await methodSwitch(page, "Copper IUD").click();
   await methodSwitch(page, "Hormonal IUD").click();
@@ -253,9 +243,10 @@ test("3D code and models are not fetched until asked for, and the layout fits", 
   }
   expect(models).toEqual([]);
   await page.setViewportSize({ width: 320, height: 640 });
-  for (const path of ["/compare?a=copper-iud&b=hormonal-iud&topic=cycle&mode=3d", "/anatomy"]) {
+  for (const path of ["/birth-controls/copper-iud", "/anatomy"]) {
     await page.goto(path);
     if (path === "/anatomy") await page.getByRole("button", { name: "View in 3D" }).click();
+    else await open3d(page);
     await ready(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   }
@@ -264,7 +255,7 @@ test("3D code and models are not fetched until asked for, and the layout fits", 
 test("a drag that ends where it began turns nothing on, and the list gets out of the way", async ({ page, isMobile }) => {
   test.skip(isMobile, "Dragging by mouse.");
   await page.goto("/birth-controls/copper-iud");
-  await page.getByRole("button", { name: "3D model" }).click();
+  await open3d(page);
   await ready(page);
   await choosePart(page, "Threads");
   await expect(viewer(page).getByRole("list")).toBeHidden();

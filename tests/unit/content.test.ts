@@ -5,7 +5,7 @@ import { METHOD_IDS } from "@/lib/content/ids";
 import { resolvePair } from "@/lib/content/pair";
 import { parseLibrary, releaseBlockers, SHARED_PARAGRAPHS } from "@/lib/content/schema";
 import { buildSearchIndex, searchEntries } from "@/lib/content/search";
-import { getCatalogue, getMethod, getSharedGuidance, getStiNotes, getTerm, getTermsUsedBy } from "@/lib/content/selectors";
+import { getCatalogue, getMethod, getSharedGuidance, getStiNotes, getTerm } from "@/lib/content/selectors";
 import { parseBlocks, parseInline, splitConditions, splitFrequency } from "@/lib/content/text";
 import { makeLibrary } from "./fixture";
 
@@ -154,10 +154,9 @@ describe.skipIf(!existsSync(DRAFT))("the supplied draft", () => {
     expect(split).toBeGreaterThan(5);
   });
 
-  it("finds STI notes, shared text and glossary terms for each method", () => {
+  it("finds STI notes, and shared text for each method", () => {
     for (const m of library.methods) {
       expect(getStiNotes(m).length, m.id).toBeGreaterThan(0);
-      expect(getTermsUsedBy(library, m).length, m.id).toBeGreaterThan(0);
     }
     for (const key of Object.keys(SHARED_PARAGRAPHS)) expect(getSharedGuidance(library, key as keyof typeof SHARED_PARAGRAPHS)).not.toBe("");
   });

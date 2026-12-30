@@ -1,5 +1,6 @@
 import { METHOD_IDS, type MethodId } from "../content/ids";
-import { actionFor, comparisonAction, MAIN_STEP, partFor } from "./actions";
+import { lower } from "../content/pairs";
+import { actionFor, comparisonAction, MAIN_STEP, partFor, termAction } from "./actions";
 import type { CareKind } from "./care";
 import type { Suggestible } from "./commands";
 import type { Corpus, Passage } from "./corpus";
@@ -63,11 +64,13 @@ function weigher(corpus: Corpus) {
   return (w: string) => (counts.has(w) ? Math.log(1 + corpus.passages.length / counts.get(w)!) : 0);
 }
 
-type Asked = { topic: TopicId | null; words: string[]; why: boolean; where: boolean; /** One line per method, from the row being compared if it says enough. */ beside?: boolean };
+type Asked = { /** The one kind of method on show, if any. */ kind?: string | null; topic: TopicId | null; words: string[]; why: boolean; where: boolean; /** One line per method, from the row being compared if it says enough. */ beside?: boolean };
 
 function score(p: Passage, asked: Asked, weight: (w: string) => number): number {
-  const { topic, words, why, where, beside } = asked;
-  let total = words.reduce((sum, w) => sum + (p.words.has(w) ? 1.6 * weight(w) : 0), 0);
+  const { topic, words, why, where, beside, kind } = asked;
+  // The plain line for a topic answers first. The full guide backs it up.
+  let total = p.plain && topic && p.topics.includes(topic) ? 16 : 0;
+  total += words.reduce((sum, w) => sum + (p.words.has(w) ? 1.6 * weight(w) : 0), 0);
   if (topic && p.topics.includes(topic)) total += 10;
   if (topic === "how" && p.steps.some((s) => MAIN_STEP[s.explainerId] === s.stepId)) total += 6;
   if (topic === "delivery" && p.steps.some((s) => s.anchor === "delivery")) total += 4;
@@ -81,8 +84,14 @@ function score(p: Passage, asked: Asked, weight: (w: string) => number): number 
   if (topic === "what" && p.id.endsWith(".summary")) total += 5;
   if (topic === "duration" && /\blasts?\b|\byears\b|every|weekly|daily|weeks/i.test(p.text)) total += p.id.endsWith(".summary") ? 5 : 3;
   if (topic === "missed" && p.id.includes(".shared.")) total += 3;
-  if (why && p.section === "Why side effects happen") total += 5;
-  if (where && p.id.endsWith(".summary")) total += 14;
+  if (why && p.section === "Why side effects happen" && topic !== "ovulation") total += 22;
+  if (topic === "ovulation" && p.id.endsWith(".plain.why")) total += 6;
+  // Lines written to sit beside another method, only when two are being compared.
+  if (p.id.includes(".plain.beside.")) total += beside ? 20 : -40;
+  // Someone looking at one kind is told about that kind.
+  if (p.plain && p.variant && kind === p.variant) total += 12;
+  else if (p.plain && p.variant) total -= 14;
+  if (where && (p.id.endsWith(".summary") || p.id.endsWith(".plain.what"))) total += 14;
   return total;
 }
 
@@ -112,7 +121,7 @@ function pick(corpus: Corpus, subject: Subject, variant: string | null, asked: A
   if (!top) return [];
   if (topic && LISTED.has(topic) && known.length === 0) return about.filter((p) => p.section === top.section).slice(0, 5);
   // Versions of one method differ, so show each instead of blending them.
-  if (!variant && top.variant) {
+  if (!variant && top.variant && !top.plain) {
     const others = ranked.filter((p) => p.variant && p.variant !== top.variant && p.section === top.section);
     const versions = [top, ...others.filter((p, i) => others.findIndex((o) => o.variant === p.variant) === i)];
     const order = corpus.passages;
@@ -120,7 +129,7 @@ function pick(corpus: Corpus, subject: Subject, variant: string | null, asked: A
   }
   if (brief) return [top];
   if (topic === "sideEffects" && known.length === 0) return ranked.slice(0, 3);
-  if (topic === "periods" && subject !== "cycle") return [top, ...ranked.slice(1).filter((p) => /period|bleed|spotting/i.test(p.text) && p.section !== "How it works").slice(0, 1)];
+  if (topic === "periods" && subject !== "cycle" && !top.plain) return [top, ...ranked.slice(1).filter((p) => /period|bleed|spotting/i.test(p.text) && p.section !== "How it works").slice(0, 1)];
   return [top];
 }
 
@@ -142,7 +151,8 @@ const excerpt = (corpus: Corpus, p: Passage, shown: Passage[] = []): Excerpt => 
   passageId: p.id,
   source: p.subject === "glossary" ? `Definitions · ${p.term}` : p.subject === "cycle" ? `Anatomy · ${p.section}` : `${corpus.titles[p.subject]} · ${p.section}`,
   text: lead ? `${lead} ${p.text}` : p.text,
-  plain: p.steps[0]?.caption ?? null,
+  who: p.subject === "glossary" || p.subject === "cycle" ? null : corpus.titles[p.subject],
+  plain: p.shorter ?? (p.plain ? null : (p.steps[0]?.caption ?? null)),
   href: p.href,
   find: lead ? [`${lead} ${p.text}`, ...p.find] : p.find,
   references: p.references,
@@ -168,20 +178,29 @@ export function prepare(request: AskRequest, corpus: Corpus, stage: "draft" | "r
 
   // Definitions first: a word on its own, wherever it was picked up.
   const terms = corpus.passages.filter((p) => p.term && p.depth === "simple");
+  const names = (p: Passage) => [p.term!, ...p.aliases].map((n) => n.toLowerCase());
   const termIn = (text: string) => {
-    const hits = terms.filter((p) => new RegExp(`\\b${p.term!.toLowerCase()}s?\\b`).test(text)).sort((a, b) => b.term!.length - a.term!.length);
-    return hits[0] ?? null;
+    const hits = terms.flatMap((p) => names(p).filter((n) => new RegExp(`(?<![\\w-])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?(?![\\w-])`).test(text)).map((n) => ({ p, size: n.length }))).sort((a, b) => b.size - a.size);
+    return hits[0]?.p ?? null;
   };
   const left = keywords(named.rest);
-  const phraseTerm = phrase && phrase.length > 2 ? (termIn(phrase) ?? (phrase.length > 4 ? terms.find((p) => p.term!.toLowerCase().startsWith(phrase)) : null) ?? null) : null;
+  const phraseTerm = phrase && phrase.length > 2 ? (termIn(phrase) ?? (phrase.length > 4 ? terms.find((p) => names(p).some((n) => n.startsWith(phrase))) : null) ?? null) : null;
   const ownTerm = termIn(question);
-  const onlyTerm = ownTerm && left.every((w) => keywords(ownTerm.term!).includes(w));
+  const onlyTerm = ownTerm && left.every((w) => names(ownTerm).some((n) => keywords(n).includes(w)));
   const define = DEFINING.test(question) && !named.sure.length && (onlyTerm ? ownTerm : left.length === 0 && phraseTerm && phrase!.split(" ").length <= 5 ? phraseTerm : null);
   if (define) {
-    const deep = corpus.passages.find((p) => p.id === `${define.id}.scientific`)!;
-    const part = context.page === "anatomy" ? partFor(define.term!) : null;
+    const deep = corpus.passages.find((p) => p.id === `${define.id}.scientific`);
+    const own = context.methodId ?? (context.on.length === 1 ? context.on[0] : null);
+    const entry = corpus.plain?.glossary[define.term!], here = own && entry?.here[own];
+    // What it is and does comes first. Then why it matters for this method.
+    const found = { ...excerpt(corpus, define), find: [define.term!] };
+    // "What do ovaries do?" is answered with what they do.
+    const says = entry?.whatItDoes && /\b(do|does)\b/.test(question) && !/\bmean/.test(question) ? entry.whatItDoes : found.text;
+    const words = { ...found, text: here ? `${says} ${here}` : says };
+    const action = context.page === "anatomy" ? partFor(define.term!) : own && entry ? termAction(own, define.term!, entry.show) : null;
+    const name = define.term![0].toUpperCase() + define.term!.slice(1);
     return {
-      reply: { ...base, kind: "answer", about: define.term!, excerpts: [{ ...excerpt(corpus, define), find: [define.term!] }], deeper: [excerpt(corpus, deep)], action: part, context: { ...context, phrase: define.term } },
+      reply: { ...base, kind: "answer", about: own ? `${corpus.titles[own]} · ${name}` : name, excerpts: [words], deeper: deep ? [excerpt(corpus, deep)] : [], action, context: { ...context, phrase: define.term } },
     };
   }
 
@@ -235,8 +254,8 @@ export function prepare(request: AskRequest, corpus: Corpus, stage: "draft" | "r
       reply: {
         ...base,
         about: aboutOf(corpus, subjects, null, null),
-        message: name ? `The ${name} guide doesn’t cover that, so Ova won’t guess.` : "Ova’s library doesn’t cover that, so Ova won’t guess.",
-        links: [...(name ? [{ label: `Read the ${name} guide`, href: `/birth-controls/${id}` }] : [{ label: "Browse all methods", href: "/birth-controls" }]), { label: "Save it for a visit", href: "/appointment" }],
+        message: name ? `Ova’s guide to ${lower(name)} doesn’t cover that, so Ova won’t guess.` : "Ova’s library doesn’t cover that, so Ova won’t guess.",
+        links: [...(name ? [{ label: "Read the whole guide", href: `/birth-controls/${id}` }] : [{ label: "Browse all methods", href: "/birth-controls" }]), { label: "Save it for a visit", href: "/appointment" }],
         context: { ...context, methodId: id && id !== "cycle" && subjects.length === 1 ? id : context.methodId, phrase: null },
       },
     };
@@ -259,7 +278,7 @@ export function prepare(request: AskRequest, corpus: Corpus, stage: "draft" | "r
   // Emergency contraception is for one event, so yearly figures never compare.
   const event = subjects.length === 2 && subjects.includes("emergency") && topic !== null && ANNUAL.has(topic);
   const usedTopic: TopicId | null = event ? "what" : topic;
-  const use: Asked = { ...asked, topic: usedTopic, words: event ? [] : words, beside: subjects.length === 2 };
+  const use: Asked = { ...asked, kind: variant, topic: usedTopic, words: event ? [] : words, beside: subjects.length === 2 };
 
   const picks = subjects.map((s) => pick(corpus, s, variant, use, weight, subjects.length === 2));
   const chosen = picks.flat();
@@ -360,8 +379,8 @@ export function compose(plan: AnswerPlan, turn: Turn, via: "local" | "groq", fel
     const name = only && only !== "cycle" ? corpus.titles[only] : null;
     return {
       ...shared, kind: "unavailable", excerpts: [], deeper: [], deep: false, note: null, action: null, context: next,
-      message: subjects.length === 2 ? "Ova’s guides don’t cover that for both methods, so Ova won’t compare them on it." : `The ${name ?? "cycle"} guide doesn’t cover that, so Ova won’t guess.`,
-      links: [...(name ? [{ label: `Read the ${name} guide`, href: `/birth-controls/${only}` }] : []), { label: "Save it for a visit", href: "/appointment" }],
+      message: subjects.length === 2 ? "Ova’s guides don’t cover that for both methods, so Ova won’t compare them on it." : `Ova’s guide to ${name ? lower(name) : "your cycle"} doesn’t cover that, so Ova won’t guess.`,
+      links: [...(name ? [{ label: "Read the whole guide", href: `/birth-controls/${only}` }] : []), { label: "Save it for a visit", href: "/appointment" }],
     };
   }
   const deeper = subjects.flatMap((s) =>
@@ -369,6 +388,7 @@ export function compose(plan: AnswerPlan, turn: Turn, via: "local" | "groq", fel
       .filter((p) => !chosen.includes(p) && !chosen.some((c) => c.lead.includes(p.text)) && (topic === "how" ? p.section === "What happens in your body" || (p.section === "How it works" && p.topics.length > 0) : topic !== null && p.topics.includes(topic)))
       .filter((p, i, all) => !chosen.some((c) => bare(c) === bare(p)) && all.findIndex((o) => bare(o) === bare(p)) === i && !/:$/.test(p.text) && !p.id.endsWith(".cycle"))
       .filter((p) => turn.words.length === 0 || chosen.every((c) => !turn.words.some((w) => c.words.has(w))) || turn.words.some((w) => p.words.has(w)))
+      .filter((p) => !p.plain)
       .sort((a, b) => Number(b.depth === "scientific") - Number(a.depth === "scientific"))
       .slice(0, subjects.length === 2 ? 2 : 4),
   );

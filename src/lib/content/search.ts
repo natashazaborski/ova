@@ -1,4 +1,5 @@
 import type { MethodId } from "./ids";
+import { termEntries, type Plain } from "./plain";
 import type { Library } from "./schema";
 import { stripBullet } from "./text";
 
@@ -7,14 +8,14 @@ export type SearchEntry =
   | { kind: "term"; title: string; summary: string; extra: string }
   | { kind: "page"; href: string; title: string; summary: string; extra: string };
 
-export function buildSearchIndex(library: Library): SearchEntry[] {
+export function buildSearchIndex(library: Library, plain: Plain | null = null): SearchEntry[] {
   return [
     ...library.methods.map((m): SearchEntry => ({
       kind: "method",
       id: m.id,
-      title: m.displayDraft.title,
-      summary: m.displayDraft.summary,
-      extra: [m.displayDraft.hormoneFieldRaw, ...[...m.displayDraft.pros, ...m.displayDraft.cons].map(stripBullet)].join(" "),
+      title: plain?.guides[m.id].title ?? m.displayDraft.title,
+      summary: plain?.guides[m.id].summary ?? m.displayDraft.summary,
+      extra: [m.displayDraft.title, m.displayDraft.summary, m.displayDraft.hormoneFieldRaw, ...[...m.displayDraft.pros, ...m.displayDraft.cons].map(stripBullet)].join(" "),
     })),
     {
       kind: "page",
@@ -23,12 +24,9 @@ export function buildSearchIndex(library: Library): SearchEntry[] {
       summary: library.cycle.simple.intro.split("\n\n")[0],
       extra: "period menstrual cycle ovulation",
     },
-    ...library.glossary.map((g): SearchEntry => ({
-      kind: "term",
-      title: g.term,
-      summary: g.simple,
-      extra: g.scientific,
-    })),
+    ...(plain
+      ? termEntries(plain, library).map((t): SearchEntry => ({ kind: "term", title: t.id, summary: [t.whatItIs, t.whatItDoes].filter(Boolean).join(" "), extra: [...t.aliases, t.scientific ?? ""].join(" ") }))
+      : library.glossary.map((g): SearchEntry => ({ kind: "term", title: g.term, summary: g.simple, extra: g.scientific }))),
   ];
 }
 

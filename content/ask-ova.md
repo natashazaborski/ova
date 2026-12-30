@@ -4,7 +4,7 @@
 
 1. **Care check** (`src/lib/ask/care.ts`). Runs in the browser and again on the server, with no model. Personal, time-sensitive and possibly urgent questions stop here and get care links.
 2. **Understand** (`answer.ts`, `topics.ts`). Works out the method, version and topic. A named method beats a selected one, and a selected one beats the page. If two are possible, it asks.
-3. **Find** (`corpus.ts`). Picks up to eight passages from the guides, glossary and cycle text. Each has a stable ID, method, version, topics and section.
+3. **Find** (`corpus.ts`). Picks up to eight passages from the plain-English layer, the full guides, the word list and the cycle text. The plain line for a topic is preferred, and the full guide sits behind "Where this comes from". Each has a stable ID, method, version, topics and section.
 4. **Choose.** Local mode takes the best match. In Groq mode the model picks IDs from the same list. It cannot write text.
 5. **Check** (`refusePlan`). Every ID, method, version, topic and action must belong together. Otherwise the local choice is used, and the page says so.
 6. **Show** (`compose`). The server puts together the source's own sentences. The page moves one figure at most, and only a still change happens without a click.
@@ -28,7 +28,14 @@ Groq is off in every production build, whatever the settings say (`groqSettings`
 
 Sent to Groq: the clip, the language (English) and one fixed list of spellings that is the same for everyone. Not sent: the page, the method, earlier questions. Ova stores no recordings or transcripts. Groq says it does not keep inference inputs by default, but may keep them up to 30 days to investigate errors or abuse, unless Zero Data Retention is on.
 
-**Read aloud** uses only voices installed on the device. If there are none, the button does not appear. The **Sound** switch on animations uses the same voices, and never speaks over an answer. It is off until someone turns it on, and Clinic mode does not have it.
+**Read aloud** uses only voices installed on the device. If there are none, the button does not appear. Animations never use a device voice. They play a real recording or stay silent (`content/narration.md`).
+
+## Opening it
+
+- **Header button:** one on every page. The box opens where it covers the picture least.
+- **Double-click** a word, a label on a drawing or a hotspot: opens in context, keeps the selection, sends nothing. Controls and text boxes keep their own double click.
+- **Select a phrase:** a visible "Ask about this" button, for touch and keyboard.
+- **Single click, tap or Enter** on a dotted word opens its meaning instead, with an Ask Ova link inside.
 
 ## Picture commands
 
@@ -40,14 +47,15 @@ Sent to Groq: the clip, the language (English) and one fixed list of spellings t
 - **"Emergency contraception is time-sensitive"** and **"Emergency contraception is for use after sex, not all year"** are Ova's own lines.
 - **Which sentence answers "How does it work?"** for each method: `MAIN_STEP` in `actions.ts`.
 - **Copper IUD:** "Go deeper" repeats the guide's line that it "may also" stop implantation. See the conflict in `explainers.md`.
-- **"In the animation’s plainer words"** shows the draft animation captions, which Keea did not write, when someone asks for something simpler.
+- **"Say it more simply"** shows a shorter plain line, or says there is no simpler wording.
+- **Word cards** give a line about the method being read. Those lines were written for the 09A revision.
 - **Voice:** a misheard word could change a medical meaning ("does" and "doesn’t"). The review step is the safeguard. Ova never corrects a transcript itself, and says when the service was unsure.
 - **Medicines:** the guides do not mention antibiotics as a group. Ova says so and quotes the medicines paragraph.
 
 ## Known gaps in the library
 
 - Only three sentences have an outside source checked against that exact sentence (`references.ts`): hormonal IUD, copper IUD and emergency pills. The guides' reading lists do not say which sentence each study supports.
-- No written description exists for the cervix, vagina, ovaries, tubes, or the IUD frame, stem and threads.
+- The full guides do not describe the cervix, vagina, ovaries or tubes. The word list now does, in unreviewed plain English. The IUD frame, stem and threads still have no description.
 - The implant and shot guides do not say whether placement hurts.
 - The mini-pill guide does not describe how the pill is absorbed.
 

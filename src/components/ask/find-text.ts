@@ -1,12 +1,14 @@
 "use client";
 
+import { OPEN_SCIENCE } from "../visual/open-science";
+
 /**
  * Finds the library's own words where they already appear on the page and
  * marks them with the browser's highlight layer. The page's elements are
  * never changed, so selection, copying and React are unaffected.
  */
 const NAME = "ova-ask";
-const SKIP = "[data-ask-panel], .definition, noscript, script, style, .sr-only";
+const SKIP = "[data-ask-panel], .term-card, [data-transcript], .scene-label, noscript, script, style, .sr-only";
 const LETTER = /[\p{L}\p{N}]/u;
 
 type Letters = { text: string; at: [Text, number][] };
@@ -28,10 +30,11 @@ function read(root: Element): Letters {
 }
 
 const shown = (node: Text) => node.parentElement?.checkVisibility() ?? false;
-/** Folded inside a closed "Go deeper" on the page being read. */
-const folded = (node: Text) => {
+/** Folded away: a closed disclosure, or the science nobody has opened yet. */
+const folded = (node: Text): (() => void) | null => {
   const details = node.parentElement?.closest("details:not([open])");
-  return details?.checkVisibility() && !details.closest(".explainer") ? (details as HTMLDetailsElement) : null;
+  if (details) return details.checkVisibility() && !details.closest(".explainer") ? () => void ((details as HTMLDetailsElement).open = true) : null;
+  return node.parentElement?.closest("[data-science][hidden]") ? () => void document.dispatchEvent(new Event(OPEN_SCIENCE)) : null;
 };
 
 export function findRange(roots: Element[], phrases: string[], unfold = false): Range | null {
@@ -45,7 +48,7 @@ export function findRange(roots: Element[], phrases: string[], unfold = false): 
           // Whole words only, so "LH" is never found inside another word.
           if ((start > 0 && LETTER.test(first.data[start - 1])) || (LETTER.test(phrase.at(-1)!) && end + 1 < last.data.length && LETTER.test(last.data[end + 1]))) continue;
           if (pass === "shown" ? !shown(first) : !folded(first)) continue;
-          if (pass === "folded") folded(first)!.open = true;
+          if (pass === "folded") folded(first)!();
           const range = new Range();
           range.setStart(first, start);
           range.setEnd(last, end + 1);

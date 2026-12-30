@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { passageId } from "../content/passages";
-import type { GlossaryTerm, Library, Method } from "../content/schema";
+import type { Library, Method } from "../content/schema";
 import { parseBlocks, toSentences } from "../content/text";
 import { EXPLAINERS, explainersFor } from "./registry";
-import type { Explainer, ExplainerStep } from "./steps";
+import { fitToWords, type Explainer, type ExplainerStep } from "./steps";
+import { readCues, type Track } from "./tracks";
 
 const text = z.string().trim().min(1);
 
@@ -17,13 +18,15 @@ export const captionsSchema = z.object({
   entries: z.record(
     z.string(),
     z.object({
+      /** "How the patch works" */
+      title: text.optional(),
       description: text,
       references: z.array(text).min(1),
       steps: z.record(
         z.string(),
         z.object({
           name: text.max(30, "is too long for a step button"),
-          caption: text.max(130, "is too long to read in one step"),
+          caption: text.max(230, "is too long to follow in one step"),
           sources: z.array(z.object({ section: text, quote: text })).min(1),
           /** Named hormone changes. The cycle only. No numbers and no curves. */
           events: z.array(z.tuple([text, text])).optional(),
@@ -44,9 +47,11 @@ export type ExplainerStepText = {
 /** Timing from the registry, joined with draft text. Safe to hand to the page. */
 export type ExplainerContent = Omit<Explainer, "steps"> & {
   steps: (ExplainerStep & { name: string })[];
+  title: string;
   description: string;
   text: ExplainerStepText[];
-  terms: GlossaryTerm[];
+  /** The recording, when there is one. Null means the player is silent. */
+  track: Track | null;
   references: { title: string; publisher: string; url: string }[];
 };
 
@@ -67,7 +72,7 @@ function sectionsFor(explainer: Explainer, library: Library): Section[] {
 const sentencesOf = (body: string) => parseBlocks(body).flatMap((b) => (b.type === "list" ? b.items : [b.text]).flatMap(toSentences));
 
 /** Joins one explanation to its captions. Throws with a clear reason if a source is missing. */
-export function resolveExplainer(explainer: Explainer, captions: Captions, library: Library): ExplainerContent {
+export function resolveExplainer(explainer: Explainer, captions: Captions, library: Library, track: Track | null = null): ExplainerContent {
   const entry = captions.entries[explainer.id];
   if (!entry) throw new Error(`Explainer "${explainer.id}" has no captions`);
   const sections = sectionsFor(explainer, library);
@@ -87,13 +92,16 @@ export function resolveExplainer(explainer: Explainer, captions: Captions, libra
       }),
     };
   });
-  const spoken = steps.map((s) => `${s.caption} ${s.events.flat().join(" ")}`).join(" ");
+  const cues = track && readCues(track.cues, explainer.steps.map((s) => s.id));
+  const timed = fitToWords(explainer.steps, steps.map((s) => s.caption), cues);
   return {
     ...explainer,
-    steps: explainer.steps.map((step) => ({ ...step, name: entry.steps[step.id].name })),
+    duration: timed[timed.length - 1].end,
+    steps: timed.map((step) => ({ ...step, name: entry.steps[step.id].name })),
+    title: entry.title ?? "How it works",
     description: entry.description,
     text: steps,
-    terms: library.glossary.filter(({ term }) => new RegExp(`\\b${term}s?\\b`, term === term.toUpperCase() ? "" : "i").test(spoken)),
+    track: cues ? track : null,
     references: entry.references.map((id) => {
       const reference = captions.references[id];
       if (!reference) throw new Error(`Explainer "${explainer.id}" names an unknown reference "${id}"`);
@@ -102,7 +110,11 @@ export function resolveExplainer(explainer: Explainer, captions: Captions, libra
   };
 }
 
-export const resolveExplainersFor = (methodId: Explainer["methodId"], captions: Captions | null, library: Library) =>
-  captions ? explainersFor(methodId).map((e) => resolveExplainer(e, captions, library)) : [];
+type FindTrack = (id: string, script: string[]) => Track | null;
+const withTrack = (e: Explainer, captions: Captions, library: Library, find?: FindTrack) =>
+  resolveExplainer(e, captions, library, find?.(e.id, e.steps.map((s) => captions.entries[e.id]?.steps[s.id]?.caption ?? "")) ?? null);
+
+export const resolveExplainersFor = (methodId: Explainer["methodId"], captions: Captions | null, library: Library, find?: FindTrack) =>
+  captions ? explainersFor(methodId).map((e) => withTrack(e, captions, library, find)) : [];
 
 export const resolveAll = (captions: Captions, library: Library) => EXPLAINERS.map((e) => resolveExplainer(e, captions, library));

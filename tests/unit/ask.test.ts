@@ -10,16 +10,18 @@ import { respond } from "@/lib/ask/respond";
 import { askRequestSchema, type AskContext, type AskReply } from "@/lib/ask/types";
 import { METHOD_IDS, type MethodId } from "@/lib/content/ids";
 import { parseLibrary } from "@/lib/content/schema";
-import { captionsSchema } from "@/lib/explainer/captions";
+import { plainSchema } from "@/lib/content/plain";
 import { EXPLAINERS } from "@/lib/explainer/registry";
 import { findTarget } from "@/lib/visual/registry";
 import { makeLibrary } from "./fixture";
 
-const DRAFT = "content/drafts/Ova-Content-Draft.json", CAPTIONS = "content/drafts/Ova-Explainer-Captions.json";
-const ready = existsSync(DRAFT) && existsSync(CAPTIONS);
+const DRAFT = "content/drafts/Ova-Content-Draft.json", PLAIN = "content/drafts/Ova-Plain-English.v1.json";
+const ready = existsSync(DRAFT) && existsSync(PLAIN);
 const library = parseLibrary(ready ? JSON.parse(readFileSync(DRAFT, "utf8")) : makeLibrary());
-const captions = ready ? captionsSchema.parse(JSON.parse(readFileSync(CAPTIONS, "utf8"))) : null;
-const corpus = buildCorpus(library, captions);
+// The same three layers the site uses.
+const plain = ready ? plainSchema.parse(JSON.parse(readFileSync(PLAIN, "utf8"))) : null;
+const captions = plain?.captions ?? null;
+const corpus = buildCorpus(library, captions, plain);
 const loaded = { corpus, stage: "draft" as const };
 
 const ctx = (part: Partial<AskContext> = {}): AskContext => ({ page: "other", on: [], pair: [], methodId: null, variant: null, topic: null, phrase: null, ...part });
@@ -37,7 +39,7 @@ describe.skipIf(!ready)("fixtures: every method explains itself", () => {
     ["ring", "ring/ovary", "ring/wall"],
     ["mini-pill", "mini-pill.norethindrone/mucus", "mini-pill.norethindrone/gut"],
     ["shot", "shot/ovary", "shot/depot"],
-    ["implant", "implant/brain", "implant/arm"],
+    ["implant", "implant/ovary", "implant/arm"],
     ["hormonal-iud", "hormonal-iud/mucus", "hormonal-iud/place"],
     ["copper-iud", "copper-iud/sperm", "copper-iud/wire"],
     ["condoms", "condoms.external/hold", "condoms.external/place"],
@@ -47,22 +49,25 @@ describe.skipIf(!ready)("fixtures: every method explains itself", () => {
   it.each(EXPECTED)("%s", async (id, how, delivery) => {
     const works = await ask("How does it work?", guide(id));
     expect(step(works)).toBe(how);
-    expect(works.excerpts[0].passageId).toContain(`${id}.how-it-works`);
+    expect(works.excerpts[0].passageId).toBe(`${id}.plain.how`);
+    // Short enough to take in, with the full guide one step behind it.
+    expect(said(works).split(/(?<=[.!?]) /).length).toBeLessThanOrEqual(5);
+    expect(works.deeper.length).toBeGreaterThan(0);
     expect(step(await ask("How does it get into my body?", guide(id)))).toBe(delivery);
     const numbers = await ask("How effective is it?", guide(id));
     if (id === "emergency") expect(numbers.message).toMatch(/no yearly figure/);
-    else expect(said(numbers)).toMatch(/per 100 users, per year/);
+    else expect(said(numbers)).toMatch(/in 100 people|per 100 users, per year/);
   });
 
   it("covers all eleven", () => expect(EXPECTED.map(([id]) => id)).toEqual([...METHOD_IDS]));
 
   it("only ever quotes the library, word for word", async () => {
-    const raw = JSON.stringify(library).replace(/\*\*/g, "").replace(/\\n/g, " ").replace(/\\"/g, '"');
+    const raw = (JSON.stringify(library) + JSON.stringify(plain)).replace(/\*\*/g, "").replace(/\\n/g, " ").replace(/\\"/g, '"');
     for (const id of METHOD_IDS)
       for (const q of ["How does it work?", "What happens to periods?", "Does it stop ovulation?", "What are the side effects?", "Who should check first?", "What are the benefits?", "How long does it last?"]) {
         const reply = await ask(q, guide(id));
         for (const e of [...reply.excerpts, ...reply.deeper])
-          for (const sentence of e.text.split(/(?<=\.) (?=[A-Z])/)) expect(raw, `${id}: ${q}`).toContain(sentence.replace(/^(Hormones|Effect on your cycle): /, ""));
+          for (const sentence of e.text.split(/(?<=\.) (?=[A-Z])/)) if (!e.passageId.endsWith(".plain.numbers")) expect(raw, `${id}: ${q}`).toContain(sentence.replace(/^(Hormones|Effect on your cycle): /, ""));
         for (const e of reply.excerpts) expect(e.passageId.startsWith(`${id}.`)).toBe(true);
       }
   });
@@ -81,7 +86,7 @@ describe.skipIf(!ready)("context", () => {
     const next = await ask("What about the ring?", first.context);
     expect(step(next)).toBe("ring/wall");
     expect(next.context).toMatchObject({ methodId: "ring", topic: "delivery", on: ["patch", "ring"], pair: ["patch", "ring"] });
-    expect(next.excerpts[0].source).toBe("Vaginal ring · What happens in your body");
+    expect(next.excerpts[0].source).toBe("The vaginal ring · How it gets in");
     expect(step(await ask("And the other one?", next.context))).toBe("patch/skin");
   });
 
@@ -89,15 +94,15 @@ describe.skipIf(!ready)("context", () => {
     for (const q of ["This one?", "Does this have hormones?", "How does it work?"]) {
       const reply = await ask(q, compare("copper-iud", "hormonal-iud"));
       expect(reply.kind, q).toBe("clarify");
-      expect(reply.choices.map((c) => c.label)).toEqual(["Copper IUD", "Hormonal IUD"]);
+      expect(reply.choices.map((c) => c.label)).toEqual(["The copper IUD", "The hormonal IUD"]);
       expect(reply.excerpts).toEqual([]);
     }
     expect((await ask("Does the pill protect against STIs?")).choices).toHaveLength(2);
   });
 
-  it("compares both sides and marks the row", async () => {
+  it("compares both sides, and goes to that part of the film", async () => {
     const reply = await ask("How do they compare on periods?", compare("copper-iud", "hormonal-iud"));
-    expect(reply.action).toMatchObject({ type: "row", rowId: "cycle" });
+    expect(reply.action).toMatchObject({ type: "figure", id: "pair:copper-iud:hormonal-iud:periods" });
     expect(new Set(reply.excerpts.map((e) => e.passageId.split(".")[0]))).toEqual(new Set(["copper-iud", "hormonal-iud"]));
   });
 
@@ -109,8 +114,9 @@ describe.skipIf(!ready)("context", () => {
 
   it("answers about a selected term, simply and then scientifically", async () => {
     const reply = await ask("What does this mean?", guide("patch", { phrase: "cervical mucus" }));
-    expect(reply.about).toBe("cervical mucus");
+    expect(reply.about).toBe("The patch · Cervical mucus");
     expect(reply.excerpts).toHaveLength(1);
+    expect(said(reply)).toMatch(/^Fluid made by the cervix.*The patch makes this fluid thicker\.$/);
     expect(reply.deeper).toHaveLength(1);
   });
 
@@ -132,6 +138,39 @@ describe.skipIf(!ready)("context", () => {
   });
 });
 
+describe.skipIf(!ready)("plain answers to plain questions", () => {
+  it("says what ovaries do before it says what the patch does", async () => {
+    const reply = await ask("What do ovaries do?", guide("patch"));
+    expect(said(reply)).toMatch(/^Ovaries store eggs and make hormones\./);
+    expect(said(reply)).toMatch(/The patch usually stops that egg from being released\.$/);
+    expect(step(reply)).toBe("patch/ovary");
+    // The same word on another guide gets that guide's own line.
+    expect(said(await ask("What do ovaries do?", guide("copper-iud")))).toMatch(/can still release eggs/);
+  });
+  it("explains why the egg stays, and points at the LH part", async () => {
+    const reply = await ask("Why doesn’t the egg come out?", guide("patch"));
+    expect(said(reply)).toMatch(/quick rise in a hormone called LH/);
+    expect(step(reply)).toBe("patch.science/quiet");
+    expect(reply.excerpts[0].plain).toBeTruthy();
+  });
+  it("compares two methods on what someone would have to do", async () => {
+    const reply = await ask("Which one is easier to remember?", compare("combined-pill", "copper-iud"));
+    expect(reply.excerpts.map((e) => e.passageId)).toEqual(["combined-pill.plain.beside.routine", "copper-iud.plain.beside.routine"]);
+    expect(reply.excerpts.map((e) => e.who)).toEqual(["The combined pill", "The copper IUD"]);
+    expect(reply.action).toMatchObject({ id: "pair:combined-pill:copper-iud:duration" });
+  });
+  it("defines short forms and plurals from any guide", async () => {
+    for (const [q, wanted] of [["What is LH?", /pituitary gland makes it/], ["What is the uterine lining?", /soft layer/], ["What are STIs?", /infection/], ["What is a womb?", /hollow organ/]] as const) expect(said(await ask(q, guide("shot"))), q).toMatch(wanted);
+  });
+  it("answers in at most five short sentences, whatever the guide", async () => {
+    for (const id of METHOD_IDS) for (const q of ["What is it?", "How does it work?", "What happens to my periods?", "How does it get into my body?"]) {
+      const reply = await ask(q, guide(id));
+      expect(reply.kind, `${id}: ${q}`).toBe("answer");
+      expect(said(reply).split(/(?<=[.!?]) /).length, `${id}: ${q}`).toBeLessThanOrEqual(5);
+    }
+  });
+});
+
 describe.skipIf(!ready)("versions stay apart", () => {
   it("never swaps mini-pill or condom details", async () => {
     const dros = await ask("Does it stop ovulation?", guide("mini-pill", { variant: "mini-pill.drospirenone" }));
@@ -139,7 +178,8 @@ describe.skipIf(!ready)("versions stay apart", () => {
     const nor = await ask("Does it stop ovulation?", guide("mini-pill", { variant: "mini-pill.norethindrone" }));
     expect(step(nor)).toBe("mini-pill.norethindrone/ovary");
     expect(said(nor)).not.toMatch(/drospirenone/i);
-    expect((await ask("Does it stop ovulation?", guide("mini-pill"))).excerpts).toHaveLength(2);
+    // With neither kind chosen, one line covers both.
+    expect(said(await ask("Does it stop ovulation?", guide("mini-pill")))).toMatch(/drospirenone usually[\s\S]*norethindrone doesn’t always/);
     expect(said(await ask("How effective is the internal condom?"))).toMatch(/21/);
     expect(said(await ask("How effective is the internal condom?"))).not.toMatch(/13/);
     expect(said(await ask("How effective is the external condom?"))).not.toMatch(/21/);
@@ -193,6 +233,14 @@ describe.skipIf(!ready)("Groq, with a fake provider", () => {
   const question = "How does it get into my body?";
   const context = guide("patch");
 
+  /** A passage that was offered, but is not about how it gets in. */
+  const offTopic = () => {
+    const prepared = prepare({ question, context, mode: "groq" }, corpus, "draft");
+    if (!("turn" in prepared)) throw new Error("expected a turn");
+    const at = prepared.turn.candidates.findIndex((p) => !p.topics.includes("delivery"));
+    return at === -1 ? "p99" : `p${at + 1}`;
+  };
+
   it("uses a valid choice and still quotes the library", async () => {
     const reply = await throughGroq(question, context, says({ ...PLAN, actionId: "a1", depth: "scientific" }));
     expect(reply).toMatchObject({ kind: "answer", via: "groq", fellBack: false, deep: false });
@@ -227,7 +275,7 @@ describe.skipIf(!ready)("Groq, with a fake provider", () => {
     ["unknown passage", () => says({ ...PLAN, passageIds: ["p99"] })],
     ["unknown action", () => says({ ...PLAN, actionId: "a99" })],
     ["a route as an action", () => says({ ...PLAN, actionId: "/admin" })],
-    ["off-topic passage", () => says({ ...PLAN, passageIds: ["p3"] })],
+    ["off-topic passage", () => says({ ...PLAN, passageIds: [offTopic()] })],
     ["extra fields", () => says({ ...PLAN, answer: "Copper cures cancer" })],
     ["nothing chosen", () => says({ ...PLAN, passageIds: [] })],
     ["wrong kind", () => says({ ...PLAN, kind: "compare" })],

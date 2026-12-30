@@ -5,6 +5,7 @@ import { clinic, tellOtherTabs, whenOtherTabsEnd, type ClinicView } from "@/lib/
 import type { MethodId } from "@/lib/content/ids";
 import type { Library } from "@/lib/content/schema";
 import { getMethod, getSharedGuidance } from "@/lib/content/selectors";
+import type { PlainGuides } from "@/lib/handoff/take-home";
 import type { ExplainerContent } from "@/lib/explainer/captions";
 import { AskQuiet, useAsk } from "../ask/ask-provider";
 import { DraftBadge } from "../content-status";
@@ -15,7 +16,7 @@ import { ClinicStart } from "./clinic-start";
 import { ClinicTakeHome } from "./clinic-take-home";
 import { useIdle } from "./use-idle";
 
-export type ClinicProps = { library: Library; stage: "draft" | "reviewed"; explainers: ExplainerContent[]; minutes: number };
+export type ClinicProps = { library: Library; stage: "draft" | "reviewed"; explainers: ExplainerContent[]; plain: PlainGuides | null; minutes: number };
 
 /** The whole visit. One address, one canvas, nothing written down. */
 export function ClinicApp(props: ClinicProps) {
@@ -80,7 +81,7 @@ export function ClinicApp(props: ClinicProps) {
 }
 
 /** Holds the figure's place while the clinician moves between the three views. */
-function Visit({ library, stage: release, explainers, ids, view }: ClinicProps & { ids: MethodId[]; view: ClinicView }) {
+function Visit({ library, stage: release, explainers, plain, ids, view }: ClinicProps & { ids: MethodId[]; view: ClinicView }) {
   const stage = useStage(library, explainers, ids, release === "draft");
   const top = useRef<HTMLDivElement>(null);
   const was = useRef(view);
@@ -94,9 +95,9 @@ function Visit({ library, stage: release, explainers, ids, view }: ClinicProps &
   const names = ids.map((id) => getMethod(library, id)!.displayDraft.title).join(" and ");
   return (
     <div ref={top} tabIndex={-1} role="group" aria-label={names} className="outline-none">
-      {view === "show" && <ClinicShow stage={stage} library={library} isDraft={release === "draft"} />}
+      {view === "show" && <ClinicShow stage={stage} plain={plain} isDraft={release === "draft"} />}
       {view === "compare" && <ClinicCompare library={library} ids={ids} />}
-      {view === "take-home" && <ClinicTakeHome library={library} ids={ids} />}
+      {view === "take-home" && <ClinicTakeHome library={library} ids={ids} plain={plain} />}
     </div>
   );
 }

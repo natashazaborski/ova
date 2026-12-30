@@ -3,85 +3,207 @@
 import { memo, type ReactNode } from "react";
 import { clamp01, lerp, lin, pulse, route, scatter, seg, type CameraKey, type Pt } from "@/lib/explainer/motion";
 import { PillPackObject } from "../../art/objects";
-import { At, BrainAndOvary, Cam, Capillaries, CAPILLARY, Cells, Flow, INK, inView, JOIN, Lens, Mucus, NEXT, Ovary, pastJoin, project, Signal, Skin, SKIN_VESSEL, taper, TaperedVessel, Uterus, Vessel, type AxisState, type Label, type Paint, type Scene, type SignalKind } from "../kit";
-
-const BOTH: SignalKind[] = ["estrogen", "progestin"];
-const ONE: SignalKind[] = ["progestin"];
+import { At, AXIS, Cam, Cells, Fade, Flow, GlandAndOvary, H, INK, inView, JOIN, Lens, LhLine, Mucus, NEXT, Ovary, pastJoin, project, Signal, Skin, SKIN_VESSEL, Sperm, SURFACE, taper, TaperedVessel, Uterus, Vessel, W, type Label, type Paint, type Scene } from "../kit";
 
 const label = (text: string, x: number, y: number, show: number): Label => ({ text, x, y, show });
 
-/** The shared ending: signals quieten, and the egg stays in its follicle. */
-function quiet(t: number, arrive: number, kinds: SignalKind[], growth: number): AxisState {
+/* ---------- The story every method in the blood shares ---------- */
+
+/** When each part starts. The registry's steps use the same moments. */
+const AT = { messenger: 7, ovary: 13.5, outcome: 20.5, end: 28 };
+
+/** From the local picture, along the vessel, to the gland, then in on the ovary. */
+const journey: CameraKey[] = [
+  { t: AT.messenger - 0.4, x: 400, y: 300, z: 1 },
+  { t: AT.messenger + 1.7, x: NEXT + 400, y: 292, z: 1 },
+  { t: AT.ovary, x: NEXT + 400, y: 292, z: 1 },
+  { t: AT.ovary + 1.7, x: NEXT + 590, y: 414, z: 1.72 },
+];
+
+const climb = Array.from({ length: 6 }, (_, i) => route([[330 + scatter(i, 2) * 12, 250], [356, 216], [386, 190], [412, 170], [440, 150], [468 + i * 8, 141 + (i % 2 ? 4 : -3)]]));
+
+/** Sperm in the tube, and a dotted space where an egg could have been. */
+function NoEgg({ t, paint }: { t: number; paint: Paint }) {
+  const from = AT.outcome;
+  return (
+    <g transform={`translate(${W / 2} ${H / 2}) scale(1.75) translate(-438 -224)`}>
+      <Uterus paint={paint} lining={0.5} />
+      {/* The way through the wall, so nothing crosses solid tissue. */}
+      <g fill="none" strokeLinecap="round">
+        <path d="M372 203C386 192 396 183 412 170" stroke="#BE7F7A" strokeWidth="13" />
+        <path d="M372 203C386 192 396 183 412 170" stroke="#F6DEDA" strokeWidth="9" />
+      </g>
+      {climb.map((way, i) => {
+        const u = seg(t, from + 0.3 + i * 0.25, from + 3.6 + i * 0.25), p = way.at(u);
+        return <Sperm key={i} x={p.x + Math.sin(t * 1.1 + i) * 1.2} y={p.y + Math.sin(t * 1.7 + i * 2) * 1.1} t={t} i={i} angle={p.angle + Math.sin(t + i) * 8} vigour={0.85} s={0.3} o={Math.min(1, u * 6)} />;
+      })}
+      <circle cx="542" cy="160" r={9 + Math.sin(t * 2) * 0.5} fill="#fff" fillOpacity=".75" stroke={INK.teal} strokeWidth="1.8" strokeDasharray="3 3.500" opacity={seg(t, from + 2, from + 3)} />
+    </g>
+  );
+}
+
+type Local = { art: ReactNode; labels: Label[] };
+
+/** Joins a method's own opening to the shared story. */
+function throughBlood(t: number, paint: Paint, keys: CameraKey[], enters: number, local: Local): ReturnType<Scene> {
+  const last = seg(t, AT.outcome - 0.3, AT.outcome + 0.5);
+  const at = (x: number, y: number) => project(t, keys, NEXT + x, y);
+  const gland = at(AXIS.gland.x + 254, 150), brain = at(AXIS.gland.x, 46), ovary = at(AXIS.ovary.x, 512), stays = at(AXIS.ovary.x + 34, 348), vessel = at(82, 512);
+  const near = (from: number, to: number) => pulse(t, from, from + 0.6, to, to + 0.5);
   return {
-    arrive,
-    kinds,
-    signal: 1 - seg(t, arrive + 1.7, arrive + 3.6),
-    ovary: { growth: lerp(growth * 0.7, growth, seg(t, arrive, arrive + 3)), others: 0.25, held: seg(t, arrive + 2.6, arrive + 4) },
+    art: (
+      <>
+        {last < 1 && (
+          <g opacity={1 - last}>
+            <Cam t={t} keys={keys}>
+              {local.art}
+              {inView(t, keys, NEXT - 60, NEXT + 1000) && (
+                <At x={NEXT}>
+                  <GlandAndOvary paint={paint} t={t} state={{ arrive: enters, lh: null, ovary: { growth: 0.34, others: 0.2, held: seg(t, AT.ovary + 1, AT.ovary + 2.4) } }} />
+                </At>
+              )}
+            </Cam>
+          </g>
+        )}
+        {last > 0 && <g opacity={last}><NoEgg t={t} paint={paint} /></g>}
+      </>
+    ),
+    labels: [
+      ...local.labels,
+      label("Pituitary gland", gland.x, gland.y, near(AT.messenger + 1.5, AT.ovary)),
+      label("Bottom of the brain", brain.x, brain.y, near(AT.messenger + 1.5, AT.ovary)),
+      label("Blood vessel", vessel.x + 20, vessel.y, near(AT.messenger + 1.7, AT.ovary)),
+      label("Ovary", ovary.x, ovary.y + 26, near(AT.messenger + 1.7, AT.outcome - 0.4)),
+      label("Egg stays here", stays.x, stays.y, near(AT.ovary + 1.4, AT.outcome - 0.4)),
+      label("Sperm", 420, 82, near(AT.outcome + 2.2, AT.end)),
+      label("No egg here", 610, 270, near(AT.outcome + 2.2, AT.end)),
+      label("Uterus", 180, 330, near(AT.outcome + 0.6, AT.end)),
+    ],
   };
 }
 
-/** From the local picture, along the vessel, to the brain, then to the ovary. */
-const journey = (leave: number, brain: number, ovary: number): CameraKey[] => [
-  { t: leave, x: 400, y: 300, z: 1 },
-  { t: brain, x: NEXT + 400, y: 292, z: 1 },
-  { t: ovary, x: NEXT + 400, y: 292, z: 1 },
-  { t: ovary + 1.7, x: NEXT + 590, y: 372, z: 1.42 },
-];
+/* ---------- The science version ---------- */
 
-function endLabels(t: number, keys: CameraKey[], brain: number, ovary: number, end: number): Label[] {
-  const pituitary = project(t, keys, NEXT + 130, 40), signal = project(t, keys, NEXT + 392, 172), egg = project(t, keys, NEXT + 566, 548);
-  return [
-    label("Brain", pituitary.x, pituitary.y, pulse(t, brain - 0.4, brain + 0.2, ovary, ovary + 0.5)),
-    label("LH signal", signal.x, signal.y, pulse(t, brain - 0.2, brain + 0.4, ovary, ovary + 0.5)),
-    label("Egg stays in the ovary", egg.x, egg.y, pulse(t, ovary + 1.2, ovary + 1.8, end, end + 0.4)),
-  ];
+/** A quick rise of LH, then back down. The shape is an example only. */
+const usualLh = (t: number) => 0.21 + 0.79 * Math.min(seg(t, 3.2, 5.6), 1 - seg(t, 6.1, 8));
+const heldLh = () => 0.21;
+
+function science(t: number, paint: Paint, noun: string): ReturnType<Scene> {
+  const held = t >= 11;
+  // One example clears before the next begins, so the egg never seems to go back.
+  const show = held ? seg(t, 11.05, 11.8) : 1 - seg(t, 10.4, 10.95);
+  const keys: CameraKey[] = [{ t: 18.5, x: 400, y: 292, z: 1 }, { t: 20.2, x: 590, y: 414, z: 1.72 }, { t: 25, x: 590, y: 414, z: 1.72 }];
+  const last = seg(t, 24.7, 25.6), lens = seg(t, 25.4, 26.6);
+  const near = (from: number, to: number) => pulse(t, from, from + 0.5, to, to + 0.4);
+  const both = Math.max(near(0.2, 10.4), near(11.4, 18.4));
+  const stays = project(t, keys, AXIS.ovary.x + 34, 348);
+  return {
+    art: (
+      <>
+        {last < 1 && (
+          <g opacity={(1 - last) * show}>
+            <Cam t={t} keys={keys}>
+              <GlandAndOvary
+                paint={paint}
+                t={t}
+                state={held
+                  ? { arrive: 5, lh: heldLh, ovary: { growth: 0.34, others: 0.2, held: seg(t, 13.5, 15) } }
+                  : { arrive: null, lh: usualLh, ovary: { growth: lerp(0.62, 1, seg(t, 0.5, 6.6)), others: 0.3, release: lin(t, 7.6, 10.2) * 0.92 } }}
+              />
+              <LhLine t={t} from={held ? 11.6 : 0.6} to={held ? 17.6 : 9.4} level={held ? heldLh : usualLh} ghost={held ? (at) => usualLh(0.6 + ((at - 11.6) / 6) * 8.8) : undefined} />
+            </Cam>
+          </g>
+        )}
+        {last > 0 && (
+          <g opacity={last}>
+            <At x={-88} y={-22} s={1.02}>
+              <Uterus paint={paint} lining={seg(t, 27.5, 31)} />
+            </At>
+            <Lens paint={paint} name="mucus" from={{ x: 238, y: 360, r: 27 }} to={{ x: 570, y: 300, r: 206 }} k={lens}>
+              <Mucus paint={paint} t={t - 13} thickens={[14.2, 17]} from={9.5} />
+            </Lens>
+          </g>
+        )}
+      </>
+    ),
+    labels: [
+      label(held ? `Example: with ${noun}` : `Example: without ${noun}`, 400, 574, Math.max(near(-1, 10.3), near(11.3, 18.4))),
+      label("Pituitary gland", AXIS.gland.x + 196, 152, both),
+      label("LH in the blood", 668, 32, both),
+      label(held ? "Only a little LH" : "LH", held ? 366 : 380, held ? 262 : 262, both),
+      label(`Hormones from ${noun}`, 172, 506, near(11.8, 18.4)),
+      label("The egg comes out", 668, 236, near(8.4, 10.3)),
+      label("Egg stays here", stays.x, stays.y, near(19.6, 24.6)),
+      label("Fluid at the cervix, enlarged", 570, 542, near(26.3, 33)),
+      label("Thinner lining", 220, 60, near(29, 33)),
+    ],
+  };
 }
+export const sciencePill: Scene = (t, paint) => science(t, paint, "the pill");
+export const sciencePatch: Scene = (t, paint) => science(t, paint, "the patch");
+export const scienceRing: Scene = (t, paint) => science(t, paint, "the ring");
+export const scienceShot: Scene = (t, paint) => science(t, paint, "the shot");
+export const scienceImplant: Scene = (t, paint) => science(t, paint, "the implant");
 
 /* ---------- Patch ---------- */
 
-const patchRoutes = Array.from({ length: 8 }, (_, i) => {
-  const x = 292 + i * 32 + scatter(i) * 8, join = i < 4 ? 3 : 7;
-  const enter: Pt[] = [[x, 150], [x + (scatter(i, 2) - 0.5) * 24, 208], [lerp(x, CAPILLARY[join][0], 0.6), 256], CAPILLARY[join]];
-  return route([...enter, ...CAPILLARY.slice(join + 1), [600, 482], [720, 478], [860, 470], JOIN]);
+const PATCH_VESSEL: Pt[] = [[-60, 446], [60, 474], [170, 474], [300, 432], [420, 402], [540, 424], [680, 466], [860, 470], JOIN];
+const patchVessel = pastJoin(PATCH_VESSEL);
+/** Narrows after the skin, so it meets the next vessel at the same width. */
+const patchShape = taper(patchVessel, 66, 46, 0.68);
+/** Each marker leaves the patch, crosses the skin, and enters the vessel. */
+const patchRoutes = Array.from({ length: 9 }, (_, i) => {
+  const x = 262 + i * 30 + (scatter(i) - 0.5) * 10, enters = x < 330 ? 4 : x < 450 ? 5 : 6, [vx, vy] = PATCH_VESSEL[enters];
+  const down: Pt[] = [[x, SURFACE + 2], [x + (scatter(i, 2) - 0.5) * 14, SURFACE + 70], [lerp(x, vx, 0.35), SURFACE + 140], [lerp(x, vx, 0.75), vy - 22]];
+  return { crossing: route(down).length, path: route([...down, ...PATCH_VESSEL.slice(enters)]) };
 });
 
 const PatchOnSkin = memo(function PatchOnSkin({ paint }: { paint: Paint }) {
+  const y = SURFACE;
   return (
     <g strokeLinejoin="round">
-      <path d="M246 172L556 172L632 104L320 104Z" fill={INK.plum} opacity=".1" />
-      <path d="M252 152H540L540 164H252Z" fill="#CDA98F" />
-      <path d="M540 152L604 96V107L540 164Z" fill="#BD977C" />
-      <path d="M252 152L318 96H604L540 152Z" fill={paint.url("patch")} stroke="#D3B196" strokeWidth="1.5" />
-      <path d="M300 142L342 107H560L520 142Z" fill="#fff" opacity=".55" stroke="#E2C5AE" />
-      <path d="M262 160H532" stroke={INK.progestin} strokeWidth="4" strokeLinecap="round" strokeDasharray="2 9" opacity=".75" />
+      <path d={`M214 ${y - 13}Q206 ${y - 1} 222 ${y - 1}H508Q524 ${y - 1} 534 ${y - 11}L596 ${y - 78}Q603 ${y - 86} 600 ${y - 95}Z`} fill="#CB8F6B" />
+      <path d={`M306 ${y - 100}Q314 ${y - 106} 326 ${y - 106}H584Q606 ${y - 106} 596 ${y - 90}L528 ${y - 16}Q520 ${y - 8} 508 ${y - 8}H224Q208 ${y - 8} 218 ${y - 20}Z`} fill={paint.url("patch")} stroke="#DDA57F" strokeWidth="2" />
+      <path d={`M328 ${y - 92}H572L506 ${y - 22}H244Z`} fill="none" stroke="#FFFDF6" strokeWidth="2.600" strokeDasharray="8 6" strokeLinecap="round" />
     </g>
   );
 });
 
-export const patch: Scene = (t, paint) => {
-  const keys: CameraKey[] = [{ t: 0, x: 400, y: 268, z: 1.12 }, { t: 1, x: 400, y: 268, z: 1.12 }, { t: 3, x: 420, y: 320, z: 1.3 }, ...journey(4.7, 6.8, 10.2)];
-  const on = project(t, keys, 590, 74), vessel = project(t, keys, 214, 536);
-  return {
+function patchScene(t: number, paint: Paint, pointers: boolean): ReturnType<Scene> {
+  const keys: CameraKey[] = [{ t: 0, x: 400, y: 300, z: 1 }, ...journey];
+  const on = project(t, keys, 420, 52), vessel = project(t, keys, 128, 378), hormones = project(t, keys, 640, 316);
+  const near = pulse(t, -1, -0.5, 6.4, 7.2), touch = PATCH_VESSEL[2];
+  return throughBlood(t, paint, keys, 4.6, {
     art: (
-      <Cam t={t} keys={keys}>
+      <>
         {inView(t, keys, -100, 900) && <Skin paint={paint} />}
-        <Vessel d={SKIN_VESSEL.d} w={44} cap="butt" />
-        <Capillaries />
-        <Cells t={t} path={SKIN_VESSEL} count={24} seconds={8} spread={22} />
+        <TaperedVessel shape={patchShape} />
+        <Cells t={t} path={patchVessel} count={20} seconds={11} spread={26} size={1.25} />
         <PatchOnSkin paint={paint} />
-        {patchRoutes.concat(patchRoutes).map((path, i) => (
-          <Flow key={i} t={t} path={path} kind={BOTH[i % 2]} count={1} start={0.7 + i * 0.26} gap={1} travel={5} s={0.95} />
-        ))}
-        {inView(t, keys, NEXT - 60, NEXT + 1000) && (
-          <At x={NEXT}>
-            <BrainAndOvary paint={paint} t={t} state={quiet(t, 5.9, BOTH, 0.3)} />
-          </At>
-        )}
-      </Cam>
+        <g stroke={INK.plum} strokeWidth="1.800" fill="none" opacity={pointers ? near : 0}>
+          <path d={`M160 392L${touch[0] + 20} ${touch[1] - 18}`} />
+          <path d="M572 316H528L492 300" opacity={seg(t, 1.4, 2)} />
+        </g>
+        {patchRoutes.concat(patchRoutes, patchRoutes).map(({ path, crossing }, i) => {
+          const began = ((i * 5) % 9) * 0.34 + Math.floor(i / 9) * 3 - 1.2;
+          const far = Math.max(0, t - began) * 92, u = far / path.length;
+          if (far <= 0 || u >= 1) return null;
+          const p = path.at(u), tail = path.at(Math.max(0, far - 34) / path.length);
+          return (
+            <g key={i}>
+              {far < crossing + 10 && <path d={`M${tail.x} ${tail.y}L${p.x} ${p.y}`} stroke={INK.progestin} strokeWidth="2.200" strokeDasharray="4 5" strokeLinecap="round" />}
+              <Signal kind="hormone" x={p.x} y={p.y} s={1.1} o={Math.min(1, far / 14, ((1 - u) * path.length) / 20)} />
+            </g>
+          );
+        })}
+      </>
     ),
-    labels: [label("Patch on the skin", on.x, on.y, pulse(t, -1, -0.5, 4.6, 5.2)), label("Small blood vessels", vessel.x, vessel.y, pulse(t, 2, 2.6, 4.6, 5.2)), ...endLabels(t, keys, 6.8, 10.2, 14.4)],
-  };
-};
+    labels: [label("Patch", on.x, on.y, near), label("Blood vessel", vessel.x, vessel.y, near), label("Hormones", hormones.x, hormones.y, pulse(t, 1.4, 2, 6.4, 7))],
+  });
+}
+export const patch: Scene = (t, paint) => patchScene(t, paint, true);
+/** Without lines to its labels, for places that show the drawing alone. */
+export const patchAlone: Scene = (t, paint) => patchScene(t, paint, false);
 
 /* ---------- Pills: shared body and digestive route ---------- */
 
@@ -161,16 +283,14 @@ export const combinedPill: Scene = (t, paint) => {
   const keys: CameraKey[] = [
     { t: 0.5, x: 330, y: 300, z: 1 },
     { t: 2.6, x: 396, y: 360, z: 1.75 },
-    { t: 4.2, x: 396, y: 350, z: 1.75 },
-    { t: 5.4, x: 650, y: 330, z: 1.25 },
-    { t: 6.9, x: NEXT + 400, y: 292, z: 1 },
-    { t: 10.2, x: NEXT + 400, y: 292, z: 1 },
-    { t: 11.9, x: NEXT + 590, y: 372, z: 1.42 },
+    { t: 5.9, x: 396, y: 350, z: 1.75 },
+    { t: 7.2, x: 650, y: 330, z: 1.25 },
+    ...journey.slice(1),
   ];
-  const liver = project(t, keys, 262, 264), intestine = project(t, keys, 402, 520);
-  return {
+  const intestine = project(t, keys, 402, 520), blood = project(t, keys, 552, 196);
+  return throughBlood(t, paint, keys, 5.2, {
     art: (
-      <Cam t={t} keys={keys}>
+      <>
         <Body paint={paint} />
         <Organs paint={paint}>
           <TaperedVessel shape={outShape} />
@@ -181,22 +301,17 @@ export const combinedPill: Scene = (t, paint) => {
         </At>
         <Pill t={t} paint={paint} />
         {toBrain.map((path, i) => (
-          <Flow key={i} t={t} path={path} kind={BOTH} count={2} start={2.4 + i * 0.16} gap={0.95} travel={4.2} s={0.62} />
+          <Flow key={i} t={t} path={path} kind="hormone" count={4} start={2.4 + i * 0.16} gap={1.05} travel={4.6} s={0.62} />
         ))}
         {/* The liver breaks some of it down, so these go no further. */}
         {toLiver.map((path, i) => {
           const u = lin(t, 2.5 + i * 0.2, 4.3 + i * 0.2), p = path.at(u);
-          return <Signal key={i} kind={BOTH[i % 2]} x={p.x + (i * 7 - 18) * u ** 6} y={p.y + (i % 3) * 5 * u ** 6} s={0.62 * (1 - seg(t, 4.1 + i * 0.2, 4.8 + i * 0.2) * 0.7)} o={Math.min(1, u * 10) * (1 - seg(t, 4.1 + i * 0.2, 4.8 + i * 0.2))} />;
+          return <Signal key={i} kind="hormone" x={p.x + (i * 7 - 18) * u ** 6} y={p.y + (i % 3) * 5 * u ** 6} s={0.62 * (1 - seg(t, 4.1 + i * 0.2, 4.8 + i * 0.2) * 0.7)} o={Math.min(1, u * 10) * (1 - seg(t, 4.1 + i * 0.2, 4.8 + i * 0.2))} />;
         })}
-        {inView(t, keys, NEXT - 60, NEXT + 1000) && (
-          <At x={NEXT}>
-            <BrainAndOvary paint={paint} t={t} state={quiet(t, 6.1, BOTH, 0.3)} />
-          </At>
-        )}
-      </Cam>
+      </>
     ),
-    labels: [label("Liver", liver.x, liver.y, pulse(t, 2.7, 3.2, 4.6, 5.1)), label("Gut", intestine.x, intestine.y, pulse(t, 2.3, 2.8, 4.6, 5.1)), ...endLabels(t, keys, 6.9, 10.2, 14.4)],
-  };
+    labels: [label("Gut", intestine.x, intestine.y, pulse(t, 2.3, 2.8, 5.9, 6.4)), label("Blood vessel", blood.x, blood.y, pulse(t, 3, 3.5, 5.9, 6.4))],
+  });
 };
 
 /* ---------- Progestin-only pill ---------- */
@@ -236,13 +351,13 @@ function miniPill(t: number, paint: Paint, usuallyStops: boolean) {
           </At>
           <Pill t={t} paint={paint} sage />
           {toPelvis.map((path, i) => (
-            <Flow key={i} t={t} path={path} kind="progestin" count={2} start={2 + i * 0.12} gap={0.7} travel={2.6} s={lerp(0.62, 0.28, seg(t, 3.4, 4.8))} o={1 - seg(t, 3.5, 4.3)} />
+            <Flow key={i} t={t} path={path} kind="hormone" count={2} start={2 + i * 0.12} gap={0.7} travel={2.6} s={lerp(0.62, 0.28, seg(t, 3.4, 4.8))} o={1 - seg(t, 3.5, 4.3)} />
           ))}
         </Cam>
         <Lens paint={paint} name="mucus" from={{ x: c.x, y: c.y, r: 26 }} to={{ x: 560, y: 300, r: 212 }} k={open}>
           <Mucus paint={paint} t={t} thickens={[6.7, 8.5]} from={3.4} />
           {Array.from({ length: 7 }, (_, i) => (
-            <Signal key={i} kind="progestin" x={(i % 2 ? 1 : -1) * lerp(180, 104, seg(t, 5.6 + i * 0.12, 7 + i * 0.12))} y={-150 + i * 50} s={1.35} o={pulse(t, 5.5 + i * 0.12, 6 + i * 0.12, 7.6 + i * 0.1, 8.4 + i * 0.1)} />
+            <Signal key={i} kind="hormone" x={(i % 2 ? 1 : -1) * lerp(180, 104, seg(t, 5.6 + i * 0.12, 7 + i * 0.12))} y={-150 + i * 50} s={1.35} o={pulse(t, 5.5 + i * 0.12, 6 + i * 0.12, 7.6 + i * 0.1, 8.4 + i * 0.1)} />
           ))}
         </Lens>
         {usuallyStops ? (
@@ -268,9 +383,8 @@ function miniPill(t: number, paint: Paint, usuallyStops: boolean) {
       </>
     ),
     labels: [
-      label("Progestin only", project(t, keys, 402, 520).x, project(t, keys, 402, 250).y - 100, 0),
       label("Cervix", c.x - 74, c.y + 58, pulse(t, 4.9, 5.4, 9.7, 10.1)),
-      label("Mucus, enlarged", 560, 546, pulse(t, 5.9, 6.4, 9.6, 9.9)),
+      label("Fluid at the cervix, enlarged", 560, 546, pulse(t, 5.9, 6.4, 9.6, 9.9)),
       ...(usuallyStops
         ? [label("Egg stays in the ovary", 505, 556, pulse(t, 11.6, 12.1, 14.8, 15.1))]
         : [label("One cycle: egg stays", 236, 388, pulse(t, 11.4, 11.9, 14.8, 15.1)), label("Another: egg released", 566, 584, pulse(t, 11.8, 12.3, 14.8, 15.1))]),
@@ -284,23 +398,23 @@ export const miniDrospirenone: Scene = (t, paint) => miniPill(t, paint, true);
 
 const MuscleBlock = memo(function MuscleBlock({ paint }: { paint: Paint }) {
   return (
-    <g>
-      <Skin paint={paint} fat={false} />
-      <path d="M800 288L890 206V640H800Z" fill="#A55C61" />
-      <path d="M800 288L890 206V290L800 372Z" fill="#D9B97F" />
-      <path d="M-60 288H800V372H-60Z" fill="#EBCF9F" />
-      {Array.from({ length: 14 }, (_, i) => (
+    <Fade paint={paint} name="muscle">
+      <rect x="-60" y="166" width="960" height="130" fill={paint.url("dermis")} />
+      <rect x="-60" y="166" width="960" height="46" fill={paint.url("epidermis")} />
+      <path d="M-60 166H900" stroke="#DFA883" strokeWidth="3" />
+      <path d="M-60 288H900V372H-60Z" fill="#EBCF9F" />
+      {Array.from({ length: 16 }, (_, i) => (
         <ellipse key={i} cx={-28 + i * 62} cy={330 + (i % 2) * 7} rx="37" ry="36" fill={paint.url("fat")} stroke="#DDBE8A" strokeWidth="1.6" />
       ))}
-      <path d="M-60 368H800V640H-60Z" fill={paint.url("muscle")} />
-      <path d="M-60 368H800" stroke="#F1D9D0" strokeWidth="6" />
+      <path d="M-60 368H900V640H-60Z" fill={paint.url("muscle")} />
+      <path d="M-60 368H900" stroke="#F1D9D0" strokeWidth="6" />
       {Array.from({ length: 7 }, (_, row) => (
         <g key={row}>
-          <path d={`M-60 ${396 + row * 36}C140 ${384 + row * 36} 330 ${410 + row * 36} 520 ${394 + row * 36}S740 ${402 + row * 36} 800 ${396 + row * 36}`} fill="none" stroke="#A85F63" strokeWidth="3" opacity=".55" />
-          <path d={`M-60 ${407 + row * 36}C140 ${396 + row * 36} 330 ${421 + row * 36} 520 ${405 + row * 36}S740 ${413 + row * 36} 800 ${407 + row * 36}`} fill="none" stroke="#EAB4AE" strokeWidth="7" opacity=".4" />
+          <path d={`M-60 ${396 + row * 36}C140 ${384 + row * 36} 330 ${410 + row * 36} 520 ${394 + row * 36}S840 ${402 + row * 36} 900 ${396 + row * 36}`} fill="none" stroke="#A85F63" strokeWidth="3" opacity=".55" />
+          <path d={`M-60 ${407 + row * 36}C140 ${396 + row * 36} 330 ${421 + row * 36} 520 ${405 + row * 36}S840 ${413 + row * 36} 900 ${407 + row * 36}`} fill="none" stroke="#EAB4AE" strokeWidth="7" opacity=".4" />
         </g>
       ))}
-    </g>
+    </Fade>
   );
 });
 
@@ -312,13 +426,12 @@ const shotRoutes = Array.from({ length: 10 }, (_, i) => {
 });
 
 export const shot: Scene = (t, paint) => {
-  const keys: CameraKey[] = [{ t: 0.6, x: 400, y: 320, z: 1.06 }, { t: 2.4, x: 400, y: 420, z: 1.42 }, ...journey(5, 7.1, 10.4).slice(1)];
-  keys.splice(2, 0, { t: 4.8, x: 410, y: 420, z: 1.42 });
-  const size = lerp(1, 0.68, lin(t, 1.4, 8)), months = lin(t, 1.4, 5);
+  const keys: CameraKey[] = [{ t: 0.6, x: 400, y: 320, z: 1.06 }, { t: 2.4, x: 400, y: 420, z: 1.42 }, { t: 6.2, x: 410, y: 420, z: 1.42 }, ...journey.slice(1)];
+  const size = lerp(1, 0.68, lin(t, 1.4, 8)), months = lin(t, 1.4, 6.2);
   const depot = project(t, keys, 372, 344), when = project(t, keys, 606, 350);
-  return {
+  return throughBlood(t, paint, keys, 5.4, {
     art: (
-      <Cam t={t} keys={keys}>
+      <>
         {inView(t, keys, -100, 900) && <MuscleBlock paint={paint} />}
         <Vessel d={shotVessel.d} w={44} cap="butt" />
         <Cells t={t} path={shotVessel} count={24} seconds={9} spread={17} size={0.9} />
@@ -327,14 +440,14 @@ export const shot: Scene = (t, paint) => {
           <path d="M-86 6C-92-26-58-52-20-50C18-62 74-46 86-12C98 18 72 48 30 50C-10 62-78 44-86 6Z" fill="#F7F1FA" stroke="#C6B1D8" strokeWidth="2.5" />
           {Array.from({ length: 19 }, (_, i) => {
             const a = i * 2.4, r = 12 * Math.sqrt(i);
-            return <Signal key={i} kind="progestin" x={Math.cos(a) * r * 1.35} y={Math.sin(a) * r * 0.8} s={0.72} o={1 - seg(t, 1.2 + (18 - i) * 0.36, 2 + (18 - i) * 0.36) * 0.75} />;
+            return <Signal key={i} kind="hormone" x={Math.cos(a) * r * 1.35} y={Math.sin(a) * r * 0.8} s={0.72} o={1 - seg(t, 1.2 + (18 - i) * 0.36, 2 + (18 - i) * 0.36) * 0.75} />;
           })}
         </g>
         {shotRoutes.map((path, i) => (
-          <Flow key={i} t={t} path={path} kind="progestin" count={2} start={1.1 + i * 0.27} gap={2.6} travel={4.8} s={0.92} />
+          <Flow key={i} t={t} path={path} kind="hormone" count={3} start={1.1 + i * 0.27} gap={2.6} travel={4.8} s={0.92} />
         ))}
         {/* Three months, filling slowly. */}
-        <g transform="translate(606 440)" opacity={pulse(t, 0.8, 1.4, 5, 5.6)}>
+        <g transform="translate(606 440)" opacity={pulse(t, 0.8, 1.4, 6.2, 6.8)}>
           <circle r="42" fill="#fff" opacity=".94" />
           {[0, 1, 2].map((m) => {
             const from = -Math.PI / 2 + (m * Math.PI * 2) / 3 + 0.12, span = ((Math.PI * 2) / 3 - 0.24) * clamp01(months * 3 - m);
@@ -347,15 +460,10 @@ export const shot: Scene = (t, paint) => {
             );
           })}
         </g>
-        {inView(t, keys, NEXT - 60, NEXT + 1000) && (
-          <At x={NEXT}>
-            <BrainAndOvary paint={paint} t={t} state={quiet(t, 6.2, ONE, 0.36)} />
-          </At>
-        )}
-      </Cam>
+      </>
     ),
-    labels: [label("Stored in the muscle", depot.x, depot.y, pulse(t, -1, -0.5, 5, 5.5)), label("Months pass", when.x, when.y + 28, pulse(t, 1.2, 1.8, 5, 5.5)), ...endLabels(t, keys, 7.1, 10.4, 14.6)],
-  };
+    labels: [label("Stored in the muscle", depot.x, depot.y, pulse(t, -1, -0.5, 6.2, 6.7)), label("Months pass", when.x, when.y + 28, pulse(t, 1.2, 1.8, 6.2, 6.7))],
+  });
 };
 
 /* ---------- Implant ---------- */
@@ -380,14 +488,28 @@ const Arm = memo(function Arm({ paint }: { paint: Paint }) {
 });
 
 export const implant: Scene = (t, paint) => {
-  const zoom = seg(t, 0.9, 2.7);
-  const outer: CameraKey[] = [{ t: 0.9, x: 400, y: 300, z: 1 }, { t: 2.7, x: 400, y: 300, z: 5 }];
+  const zoom = seg(t, 1.1, 2.9);
+  const outer: CameraKey[] = [{ t: 1.1, x: 400, y: 300, z: 1 }, { t: 2.9, x: 400, y: 300, z: 5 }];
   // The same move, seen from inside the skin at a fifth of the scale.
-  const keys: CameraKey[] = [{ t: 0.9, x: 400, y: 300, z: 0.2 }, { t: 2.7, x: 400, y: 300, z: 1 }, ...journey(4.9, 6.9, 10.2)];
-  const near = seg(t, 2, 2.6);
-  const lens = seg(t, 13.8, 14.9);
-  const leaving = seg(t, 12.8, 13.3), plate = seg(t, 13.3, 13.9);
-  const rod = project(t, keys, 400, 246), vessel = project(t, keys, 170, 530);
+  const keys: CameraKey[] = [{ t: 1.1, x: 400, y: 300, z: 0.2 }, { t: 2.9, x: 400, y: 300, z: 1 }, ...journey];
+  const near = seg(t, 2.2, 2.8), rod = project(t, keys, 400, 240), vessel = project(t, keys, 170, 530);
+  const inside = throughBlood(t, paint, keys, 5.2, {
+    art: (
+      <>
+        {inView(t, keys, -100, 900) && <Skin paint={paint} />}
+        <Vessel d={SKIN_VESSEL.d} w={46} cap="butt" />
+        <Cells t={t} path={SKIN_VESSEL} count={24} seconds={8} spread={22} />
+        <ellipse cx="400" cy="306" rx="196" ry="46" fill={paint.url("glow")} opacity={0.5 + 0.2 * Math.sin(t * 1.8)} />
+        <rect x="250" y="286" width="300" height="34" rx="17" fill={INK.plum} opacity=".14" transform="translate(0 7)" />
+        <rect x="250" y="284" width="300" height="34" rx="17" fill={paint.url("silicone")} stroke="#BBA99C" strokeWidth="1.6" />
+        <path d="M268 292H530" stroke="#fff" strokeWidth="5" strokeLinecap="round" />
+        {rodRoutes.map((path, i) => (
+          <Flow key={i} t={t} path={path} kind="hormone" count={3} start={2.5 + ((i * 5) % 12) * 0.2} gap={2.5} travel={4.6} s={0.92} />
+        ))}
+      </>
+    ),
+    labels: [label("Implant under the skin", rod.x, rod.y, pulse(t, 2.9, 3.4, 6.3, 6.8)), label("Blood vessel", vessel.x, vessel.y + 6, pulse(t, 3.2, 3.7, 6.3, 6.8))],
+  });
   return {
     art: (
       <>
@@ -398,44 +520,10 @@ export const implant: Scene = (t, paint) => {
             </Cam>
           </g>
         )}
-        <g opacity={near * (1 - leaving)}>
-          <Cam t={t} keys={keys}>
-            {inView(t, keys, -100, 900) && <Skin paint={paint} fat={false} />}
-            <Vessel d={SKIN_VESSEL.d} w={44} cap="butt" />
-            <Cells t={t} path={SKIN_VESSEL} count={24} seconds={8} spread={22} />
-            <ellipse cx="400" cy="306" rx="196" ry="46" fill={paint.url("glow")} opacity={0.5 + 0.2 * Math.sin(t * 1.8)} />
-            <rect x="250" y="286" width="300" height="34" rx="17" fill={INK.plum} opacity=".14" transform="translate(0 7)" />
-            <rect x="250" y="284" width="300" height="34" rx="17" fill={paint.url("silicone")} stroke="#BBA99C" strokeWidth="1.6" />
-            <path d="M268 292H530" stroke="#fff" strokeWidth="5" strokeLinecap="round" />
-            {rodRoutes.map((path, i) => (
-              <Flow key={i} t={t} path={path} kind="progestin" count={2} start={2.5 + ((i * 5) % 12) * 0.2} gap={2.7} travel={4.3} s={0.92} />
-            ))}
-            {inView(t, keys, NEXT - 60, NEXT + 1000) && (
-              <At x={NEXT}>
-                <BrainAndOvary paint={paint} t={t} state={quiet(t, 6, ONE, 0.36)} />
-              </At>
-            )}
-          </Cam>
-        </g>
-        {plate > 0 && (
-          <g opacity={plate}>
-            <At x={-88} y={-22} s={1.02}>
-              <Uterus paint={paint} lining={seg(t, 14, 16.5)} />
-            </At>
-            <Lens paint={paint} name="mucus" from={{ x: 238, y: 360, r: 27 }} to={{ x: 570, y: 300, r: 206 }} k={lens}>
-              <Mucus paint={paint} t={t} thickens={[14.8, 16.4]} from={11.9} />
-            </Lens>
-          </g>
-        )}
+        <g opacity={near}>{inside.art}</g>
       </>
     ),
-    labels: [
-      label("Upper arm", 400, 92, 1 - zoom),
-      label("Implant under the skin", rod.x, rod.y, pulse(t, 2.7, 3.2, 4.9, 5.4)),
-      label("Blood vessel", vessel.x, vessel.y, pulse(t, 3, 3.5, 4.9, 5.4)),
-      ...endLabels(t, keys, 6.9, 10.2, 12.8),
-      label("Mucus, enlarged", 570, 542, pulse(t, 14.4, 14.9, 17.4, 17.8)),
-    ],
+    labels: [label("Upper arm", 400, 92, 1 - zoom), ...inside.labels],
   };
 };
 
@@ -485,7 +573,7 @@ const Wall = memo(function Wall({ paint }: { paint: Paint }) {
   let top = "M-60 206";
   for (let x = -60; x < 860; x += 86) top += `C${x + 18} 176 ${x + 34} 176 ${x + 46} 204C${x + 56} 228 ${x + 74} 226 ${x + 86} 206`;
   return (
-    <g>
+    <Fade paint={paint} name="wall">
       <rect x="-60" y="-80" width="920" height="320" fill="#FBF1EC" />
       <path d={`${top}V640H-60Z`} fill="#D69B9F" />
       <path d={`${top}V300H-60Z`} fill="#EDC3C0" />
@@ -497,9 +585,7 @@ const Wall = memo(function Wall({ paint }: { paint: Paint }) {
           return <path key={i} d={`M${x} ${y}c18-9 30 7 50-3`} />;
         })}
       </g>
-      <rect x="690" y="-80" width="182" height="730" fill={paint.url("edge")} />
-      <rect x="870" y="-80" width="60" height="730" fill="#F8F2EC" />
-    </g>
+    </Fade>
   );
 });
 
@@ -509,11 +595,31 @@ const ringRoutes = Array.from({ length: 10 }, (_, i) => {
 });
 
 export const ring: Scene = (t, paint) => {
-  const outer: CameraKey[] = [{ t: 0.2, x: 440, y: 300, z: 1.05 }, { t: 1.2, x: 446, y: 312, z: 1.25 }, { t: 3, x: 474, y: 350, z: 6 }];
-  const keys: CameraKey[] = [{ t: 1.2, x: 400, y: 300, z: 0.24 }, { t: 3, x: 400, y: 300, z: 1 }, ...journey(5.4, 7.4, 10.8)];
-  const near = seg(t, 2.35, 2.95);
-  const where = project(t, outer, 330, 402);
-  const body = project(t, keys, 400, 34), wall = project(t, keys, 170, 548);
+  const outer: CameraKey[] = [{ t: 0.4, x: 440, y: 300, z: 1.05 }, { t: 1.8, x: 446, y: 312, z: 1.25 }, { t: 3.6, x: 474, y: 350, z: 6 }];
+  const keys: CameraKey[] = [{ t: 1.8, x: 400, y: 300, z: 0.24 }, { t: 3.6, x: 400, y: 300, z: 1 }, ...journey];
+  const near = seg(t, 2.95, 3.55), where = project(t, outer, 330, 402);
+  const body = project(t, keys, 400, 34), wall = project(t, keys, 170, 330), vessel = project(t, keys, 190, 548);
+  const inside = throughBlood(t, paint, keys, 5.4, {
+    art: (
+      <>
+        {inView(t, keys, -100, 860) && <Wall paint={paint} />}
+        <Vessel d={SKIN_VESSEL.d} w={46} cap="butt" />
+        <Cells t={t} path={SKIN_VESSEL} count={24} seconds={8} spread={22} />
+        <Fade paint={paint} name="ring">
+          <g fill="none" strokeLinecap="round">
+            <path d={RING_NEAR} stroke={INK.plum} strokeWidth="92" opacity=".1" transform="translate(0 9)" />
+            <path d={RING_NEAR} stroke="#B9A89B" strokeWidth="88" />
+            <path d={RING_NEAR} stroke="#EFE6DD" strokeWidth="83" />
+            <path d={RING_SHINE} stroke="#fff" strokeWidth="26" opacity=".9" />
+          </g>
+        </Fade>
+        {ringRoutes.map((path, i) => (
+          <Flow key={i} t={t} path={path} kind="hormone" count={3} start={2.9 + ((i * 3) % 10) * 0.19} gap={2.1} travel={4.6} s={0.98} />
+        ))}
+      </>
+    ),
+    labels: [label("Ring", body.x, body.y, pulse(t, 3.6, 4.1, 6.4, 6.9)), label("Wall of the vagina", wall.x, wall.y, pulse(t, 3.8, 4.3, 6.4, 6.9)), label("Blood vessel", vessel.x, vessel.y, pulse(t, 4, 4.5, 6.4, 6.9))],
+  });
   return {
     art: (
       <>
@@ -527,34 +633,9 @@ export const ring: Scene = (t, paint) => {
             </Cam>
           </g>
         )}
-        <g opacity={near}>
-          <Cam t={t} keys={keys}>
-            {inView(t, keys, -100, 860) && <Wall paint={paint} />}
-            <Vessel d={SKIN_VESSEL.d} w={44} cap="butt" />
-            <Cells t={t} path={SKIN_VESSEL} count={24} seconds={8} spread={22} />
-            <g fill="none" strokeLinecap="round">
-              <path d={RING_NEAR} stroke={INK.plum} strokeWidth="92" opacity=".1" transform="translate(0 9)" />
-              <path d={RING_NEAR} stroke="#B9A89B" strokeWidth="88" />
-              <path d={RING_NEAR} stroke="#EFE6DD" strokeWidth="83" />
-              <path d={RING_SHINE} stroke="#fff" strokeWidth="26" opacity=".9" />
-            </g>
-            {ringRoutes.map((path, i) => (
-              <Flow key={i} t={t} path={path} kind={BOTH[i % 2]} count={2} start={2.7 + ((i * 3) % 10) * 0.19} gap={2.3} travel={4.5} s={0.98} />
-            ))}
-            {inView(t, keys, NEXT - 60, NEXT + 1000) && (
-              <At x={NEXT}>
-                <BrainAndOvary paint={paint} t={t} state={quiet(t, 6.5, BOTH, 0.3)} />
-              </At>
-            )}
-          </Cam>
-        </g>
+        <g opacity={near}>{inside.art}</g>
       </>
     ),
-    labels: [
-      label("Ring in the vagina", where.x, where.y, pulse(t, -1, -0.5, 1.4, 2)),
-      label("Ring", body.x, body.y, pulse(t, 3, 3.5, 5.3, 5.8)),
-      label("Vaginal wall", wall.x, wall.y, pulse(t, 3.2, 3.7, 5.3, 5.8)),
-      ...endLabels(t, keys, 7.4, 10.8, 14.8),
-    ],
+    labels: [label("Ring in the vagina", where.x, where.y, pulse(t, -1, -0.5, 2, 2.6)), ...inside.labels],
   };
 };

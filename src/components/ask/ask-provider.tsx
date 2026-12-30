@@ -4,15 +4,18 @@ import { usePathname } from "next/navigation";
 import { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { checkCare, type CareKind } from "@/lib/ask/care";
 import { parseCommand, resolveCommand, SUGGESTIBLE, type Doable, type Resolved, type SceneInfo } from "@/lib/ask/commands";
-import { MAX_QUESTION, type AskContext, type AskReply, type AskRequest, type AskStatus, type Choice, type Excerpt, type PageAction } from "@/lib/ask/types";
-import type { MethodId } from "@/lib/content/ids";
+import { MAX_QUESTION, TOPIC_IDS, type AskContext, type AskReply, type AskRequest, type AskStatus, type Choice, type Excerpt, type PageAction } from "@/lib/ask/types";
+import { isMethodId, type MethodId } from "@/lib/content/ids";
+import type { TermEntry } from "@/lib/content/plain";
+import type { TargetId } from "@/lib/visual/registry";
 import { runningClock } from "@/lib/explainer/clock";
 import { pageReader } from "@/lib/voice/speech";
 import { scrollBehavior, useWide } from "../visual/use-wide";
+import { TermsProvider } from "../terms/terms";
 import { AskPanel } from "./ask-panel";
-import type { AskFigure, AskPageInfo, AskSlot, OpenRequest } from "./ask-types";
+import type { AskFigure, AskPageInfo, AskPlace, OpenRequest } from "./ask-types";
 import { findRange, highlight } from "./find-text";
-import { SelectionAsk } from "./selection-ask";
+import { DoubleClickAsk, SelectionAsk } from "./selection-ask";
 
 export type Exchange = { id: number; question: string; reply: AskReply | null; care: CareKind | null };
 /** What the current answer has done to the page, and what it still can. */
@@ -29,16 +32,15 @@ const MAX_UNDO = 20;
 type AskApi = {
   open: (request?: OpenRequest) => void;
   setPage: (page: AskPageInfo) => () => void;
-  addSlot: (slot: AskSlot) => () => void;
   addFigure: (figure: AskFigure) => () => void;
   /** The visitor picked a method or version themselves. */
   note: (picked: { methodId: MethodId | null; variant?: string | null }) => void;
-  slotFor: (node: Node) => AskSlot | null;
+  /** A way to show one word in the picture, if a picture here has it. */
+  findTerm: (entry: TermEntry, methodId: MethodId | null) => (() => void) | null;
   /** Forgets the whole conversation, for a shared device. */
   wipe: () => void;
 };
 const Api = createContext<AskApi | null>(null);
-const Active = createContext<string | null>(null);
 /** True where Ask Ova must stay away altogether, such as Clinic mode. */
 const Quiet = createContext(false);
 export const AskQuiet = ({ children }: { children: ReactNode }) => <Quiet value={true}>{children}</Quiet>;
@@ -49,7 +51,6 @@ export function useAsk(): AskApi {
   if (!api) throw new Error("useAsk needs an AskProvider above it.");
   return api;
 }
-export const useActiveSlot = () => useContext(Active);
 
 const PLAIN: AskPageInfo = { kind: "other", methods: [], back: "Back to the page" };
 const EMPTY: AskContext = { page: "other", on: [], pair: [], methodId: null, variant: null, topic: null, phrase: null };
@@ -61,6 +62,18 @@ const inView = (element: Element | null) => {
   const { top, bottom, height } = element.getBoundingClientRect();
   return Math.min(bottom, window.innerHeight) - Math.max(top, 60) > Math.min(height * 0.4, 260);
 };
+
+/** Reads the method and topic from the part of the page an element sits in. */
+function placeOf(element: Element | null): AskPlace | null {
+  const section = element?.closest<HTMLElement>("[data-ask-topic]");
+  if (!section) return null;
+  const method = element!.closest("[data-ask-method]")?.getAttribute("data-ask-method"), topic = section.getAttribute("data-ask-topic");
+  return { section, methodId: isMethodId(method) ? method : null, topic: TOPIC_IDS.find((t) => t === topic) ?? null };
+}
+/** Drawn parts that stand for a word, when no animation shows it. */
+const TERM_TARGET: Record<string, TargetId[]> = { ovary: ["ovary", "ovary-left"], egg: ["ovary", "ovary-left"], ovulation: ["ovary", "ovary-left"], uterus: ["uterus"], "uterine lining": ["lining"], cervix: ["cervix"], "cervical mucus": ["cervix"], vagina: ["vagina"], "fallopian tube": ["tube", "tube-left"] };
+/** What the picture's own label says for a word. */
+const TERM_LABEL: Record<string, string> = { hormone: "hormone", estrogen: "hormone", progestin: "hormone", "pituitary gland": "pituitary", LH: "lh", ovulation: "egg", egg: "egg", "cervical mucus": "cervix", "uterine lining": "lining", "fallopian tube": "tube", IUD: "uterus" };
 
 /** Apart from the rest, so pages with changing addresses can still be built. */
 function RouteWatch({ onMove }: { onMove: () => void }) {
@@ -75,20 +88,20 @@ function RouteWatch({ onMove }: { onMove: () => void }) {
 }
 
 /**
- * Ask Ova. One conversation, held in memory only, that appears beside
+ * Ask Ova. One conversation, held in memory only, that opens beside
  * whatever is being read and moves the figures that are already there.
  */
-export function AskProvider({ children }: { children: ReactNode }) {
+export function AskProvider({ terms, children }: { terms: TermEntry[]; children: ReactNode }) {
   const wide = useWide();
   const page = useRef<AskPageInfo>(PLAIN);
-  const slots = useRef(new Map<string, AskSlot>());
   const figures = useRef(new Map<string, AskFigure>());
   const picked = useRef<{ methodId: MethodId | null; variant: string | null }>({ methodId: null, variant: null });
   const before = useRef<{ scrollY: number; path: string; trigger: HTMLElement | null; restore: Map<string, () => void> } | null>(null);
-  const flight = useRef<{ turn: number; abort: AbortController | null; methodId: MethodId | null; question: string }>({ turn: 0, abort: null, methodId: null, question: "" });
+  const flight = useRef<{ turn: number; abort: AbortController | null; methodId: MethodId | null; variant: string | null; question: string }>({ turn: 0, abort: null, methodId: null, variant: null, question: "" });
   const arriving = useRef<string[] | null>(null);
 
-  const [slot, setSlot] = useState<AskSlot | null>(null);
+  const [slot, setSlot] = useState<AskPlace | null>(null);
+  const [anchor, setAnchor] = useState<{ rect: DOMRect | null; keep: boolean; count: number }>({ rect: null, keep: false, count: 0 });
   const [opened, setOpened] = useState(false);
   const [info, setInfo] = useState<AskPageInfo>(PLAIN);
   const [context, setContextState] = useState<AskContext>(EMPTY);
@@ -101,6 +114,8 @@ export function AskProvider({ children }: { children: ReactNode }) {
   const [local, setLocal] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [level, setLevel] = useState<Level>(null);
+  /** The box was opened on something new, so the old answer steps aside. */
+  const [fresh, setFresh] = useState(false);
   const [undoable, setUndoable] = useState(0);
   const undos = useRef<Snapshot[]>([]);
   const [reader] = useState(pageReader);
@@ -115,17 +130,17 @@ export function AskProvider({ children }: { children: ReactNode }) {
     setContextState(next);
   }, []);
 
-  const nearest = useCallback((): AskSlot | null => {
+  /** The part of the page being read: the last one to start above the middle of the screen. */
+  const nearest = useCallback((): AskPlace | null => {
     const line = window.innerHeight * 0.45;
-    let best: AskSlot | null = null, top = -Infinity;
-    for (const s of slots.current.values()) {
-      if (!s.section.checkVisibility()) continue;
-      const y = s.section.getBoundingClientRect();
-      if (y.top < line && y.bottom > 60 && y.top > top) [best, top] = [s, y.top];
+    let best: Element | null = null, top = -Infinity;
+    for (const section of document.querySelectorAll("#main [data-ask-topic]")) {
+      if (!section.checkVisibility()) continue;
+      const y = section.getBoundingClientRect();
+      if (y.top < line && y.bottom > 60 && y.top > top) [best, top] = [section, y.top];
     }
-    return best;
+    return placeOf(best);
   }, []);
-  const slotFor = useCallback((node: Node) => [...slots.current.values()].find((s) => s.section.contains(node)) ?? null, []);
 
   /** Drops a request that no longer matches the page. Nothing it returns is used. */
   const drop = useCallback(() => {
@@ -183,7 +198,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
 
   const open = useCallback((request: OpenRequest = {}) => {
     const info = page.current;
-    const place = (request.slotId ? slots.current.get(request.slotId) : null) ?? nearest();
+    const place = (request.phrase ? placeOf(request.trigger ?? null) : null) ?? nearest();
     const on = info.methods.map((m) => m.id);
     // A pick in the figures counts only where those figures are being read.
     const chosen = place && place.methodId === null && (place.topic === "how" || place.topic === "device") ? picked.current : { methodId: null, variant: null };
@@ -192,10 +207,14 @@ export function AskProvider({ children }: { children: ReactNode }) {
     setContext({ page: info.kind, on, pair: on.length === 2 ? on : now.current.context.pair, methodId, variant, topic: request.topic !== undefined ? request.topic : (place?.topic ?? null), phrase: request.phrase?.slice(0, 200) ?? null });
     if (!before.current) {
       const focused = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
-      const trigger = request.trigger ?? focused ?? place?.section.querySelector<HTMLElement>("[data-ask-open]") ?? null;
+      const trigger = request.trigger ?? focused ?? null;
       before.current = { scrollY: window.scrollY, path: window.location.pathname, trigger, restore: new Map([...figures.current].map(([key, f]) => [key, f.save()])) };
     }
     setProblem(null);
+    setNotice(null);
+    // A new subject is a new question. The last answer moves to "Earlier".
+    if (request.phrase) setFresh(true);
+    setAnchor(({ count }) => ({ rect: request.anchor ?? (request.phrase ? (request.trigger?.getBoundingClientRect() ?? null) : null), keep: Boolean(request.keep), count: count + 1 }));
     setInfo(info);
     setSlot(place);
     setOpened(true);
@@ -390,6 +409,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
     setContext(asked);
     setDraft("");
     setLevel(null);
+    setFresh(false);
     if (care) {
       restore();
       setExchanges((list) => [...list, { id: Date.now(), question: text, reply: null, care }]);
@@ -397,7 +417,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
     }
     const abort = new AbortController();
     const turn = flight.current.turn + 1;
-    flight.current = { turn, abort, methodId: asked.methodId, question: text };
+    flight.current = { turn, abort, methodId: asked.methodId, variant: asked.variant, question: text };
     setPending(text);
     const patience = window.setTimeout(() => abort.abort(), PATIENCE);
     const path = window.location.pathname;
@@ -434,11 +454,11 @@ export function AskProvider({ children }: { children: ReactNode }) {
     // An offer to move the old picture no longer means the same thing.
     if (isOpen && at.methodId !== methodId) setNotice((n) => (n?.options.length ? null : n));
     if (!isOpen || (at.methodId === methodId && at.variant === variant)) return;
-    if (flight.current.abort && flight.current.methodId !== methodId) {
+    if (flight.current.abort && (flight.current.methodId !== methodId || flight.current.variant !== variant)) {
       const { question } = flight.current;
       drop();
       setDraft(question);
-      setProblem("You switched methods, so that answer was dropped. Ask again for this one.");
+      setProblem("You picked something else, so that answer was dropped. Ask again for this one.");
     }
     setContext({ ...at, methodId, variant, phrase: null });
   }, [drop, setContext]);
@@ -446,6 +466,13 @@ export function AskProvider({ children }: { children: ReactNode }) {
   const setPage = useCallback((next: AskPageInfo) => {
     page.current = next;
     picked.current = { methodId: null, variant: null };
+    // Opened while the page was still getting ready, so it did not know where it was.
+    const { opened: isOpen, context: at } = now.current;
+    if (isOpen && at.page === "other" && next.kind !== "other") {
+      const on = next.methods.map((m) => m.id);
+      setInfo(next);
+      setContext({ ...at, page: next.kind, on, pair: on.length === 2 ? on : at.pair, methodId: on.length === 1 ? on[0] : null });
+    }
     // Arrived from a source link, so show the sentence it came from.
     const words = arriving.current;
     if (words) {
@@ -461,11 +488,7 @@ export function AskProvider({ children }: { children: ReactNode }) {
     return () => {
       if (page.current === next) page.current = PLAIN;
     };
-  }, [bring]);
-  const addSlot = useCallback((next: AskSlot) => {
-    slots.current.set(next.id, next);
-    return () => void (slots.current.get(next.id) === next && slots.current.delete(next.id));
-  }, []);
+  }, [bring, setContext]);
   const addFigure = useCallback((next: AskFigure) => {
     figures.current.set(next.key, next);
     return () => void (figures.current.get(next.key) === next && figures.current.delete(next.key));
@@ -477,6 +500,15 @@ export function AskProvider({ children }: { children: ReactNode }) {
     else if (!arriving.current) clearMarks();
   }, [close, clearMarks]);
 
+  // Following a link stops the picture and its sound at once. A moving picture
+  // also holds up the next page on a slow machine.
+  useEffect(() => {
+    const leave = (e: MouseEvent) => {
+      if (e.target instanceof Element && e.target.closest("a[href]") && !e.metaKey && !e.ctrlKey) runningClock()?.pause();
+    };
+    document.addEventListener("click", leave, true);
+    return () => document.removeEventListener("click", leave, true);
+  }, []);
   // Speech never outlives the page it came from.
   useEffect(() => {
     const hidden = () => document.hidden && reader.stop();
@@ -574,26 +606,48 @@ export function AskProvider({ children }: { children: ReactNode }) {
   }, [setContext]);
   const choose = useCallback((choice: Choice, question: string) => void send(choice.question ?? question, choice.context), [send]);
 
-  const api = useMemo<AskApi>(() => ({ open, setPage, addSlot, addFigure, note, slotFor, wipe }), [open, setPage, addSlot, addFigure, note, slotFor, wipe]);
+  const findTerm = useCallback((entry: TermEntry, methodId: MethodId | null) => {
+    const point = TERM_LABEL[entry.id] ?? entry.id.toLowerCase();
+    for (const figure of figures.current.values()) {
+      if (!figure.element()?.checkVisibility()) continue;
+      const subject = figure.key.startsWith("guide:") ? (figure.key.slice(6) as MethodId) : figure.key === "cycle" ? "cycle" : methodId;
+      const base = { name: entry.id, id: `term:${entry.id}`, solid: null, anyVersion: true, explainerId: null, point };
+      const tries: PageAction[] = [
+        ...(subject ? entry.show.map((stepId): PageAction => ({ ...base, type: "figure", methodId: subject, stepId, targetId: null })) : []),
+        ...(TERM_TARGET[entry.id] ?? []).flatMap((targetId): PageAction[] => [...(subject && subject !== "cycle" ? [{ ...base, type: "figure" as const, methodId: subject, stepId: null, targetId }] : []), { type: "part", id: base.id, name: entry.id, targetId }]),
+      ];
+      const action = tries.find((a) => figure.fit(a));
+      if (action)
+        return () => {
+          figure.show(action);
+          requestAnimationFrame(() => {
+            const element = (figures.current.get(figure.key) ?? figure).element();
+            if (element && !inView(element)) element.scrollIntoView({ block: "center", behavior: scrollBehavior() });
+          });
+        };
+    }
+    return null;
+  }, []);
+  const api = useMemo<AskApi>(() => ({ open, setPage, addFigure, note, findTerm, wipe }), [open, setPage, addFigure, note, findTerm, wipe]);
 
   return (
     <Api value={api}>
-      <Active value={opened ? (slot?.id ?? null) : null}>
+      {/* Words are marked in the page and in the answers alike. */}
+      <TermsProvider entries={terms}>
         {children}
         <Suspense fallback={null}>
           <RouteWatch onMove={moved} />
         </Suspense>
-        <SelectionAsk />
+        {!opened && <SelectionAsk />}
+        <DoubleClickAsk />
         {opened && (
           <AskPanel
-            key={wide && slot ? slot.id : "floating"}
-            place={!wide ? "sheet" : slot ? "inline" : "floating"}
-            mount={wide && slot ? slot.mount : document.body}
+            place={wide ? "floating" : "sheet"}
             page={info}
-            {...{ context, exchanges, draft, setDraft, pending, problem, shown, status, local, setLocal, send, close, act, source, can, clear, widen, choose, notice, level, setLevel, undoable, undo, perform, preview, reader, readAloud, setContext }}
+            {...{ anchor, fresh, context, exchanges, draft, setDraft, pending, problem, shown, status, local, setLocal, send, close, act, source, can, clear, widen, choose, notice, level, setLevel, undoable, undo, perform, preview, reader, readAloud, setContext }}
           />
         )}
-      </Active>
+      </TermsProvider>
     </Api>
   );
 }

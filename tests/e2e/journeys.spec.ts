@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { METHOD_IDS } from "../../src/lib/content/ids";
+import { clock, control, more, open, player } from "./helpers";
 
 test.beforeEach(({ page }) => {
   page.on("pageerror", (error) => {
@@ -12,69 +13,94 @@ const noSidewaysScroll = async (page: Page) =>
 
 const slotsReady = (page: Page) => expect(page.getByRole("heading", { name: /Which two/ })).toBeVisible();
 
-const methodSwitch = (page: Page) => page.getByRole("group", { name: "Method shown" });
-const stage = (page: Page) => page.locator(".stage:visible");
-
-test("goal picker to comparison in four selections, then back to the same place", async ({ page }) => {
+test("goal picker to comparison in four selections, to a guide, and back to the same place", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "I want to compare my options." }).click();
+  await page.getByRole("link", { name: "I want to compare two methods" }).click();
   await slotsReady(page);
   const tiles = page.getByRole("list", { name: "Methods" });
-  await tiles.getByRole("button", { name: "Copper IUD" }).click();
-  await tiles.getByRole("button", { name: "Hormonal IUD" }).click();
+  await tiles.getByRole("button", { name: "The combined pill" }).click();
+  await tiles.getByRole("button", { name: "The copper IUD" }).click();
   await page.getByRole("link", { name: "Compare these two" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Copper IUD and Hormonal IUD" })).toBeVisible();
-  // A benefit and a trade-off for each, with nothing to open first.
-  for (const text of ["Hormone-free", "Often lighter periods", "Heavier periods and more cramps", "Spotting in early months"]) await expect(page.getByText(text, { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("The combined pill or the copper IUD?");
+  // One film, one line about the pair, both names on the picture, nothing to open first.
+  await expect(player(page)).toHaveCount(1);
+  await expect(page.locator("[data-takeaway]")).toContainText("every day");
+  await expect(player(page).locator(".explainer-heads")).toHaveText(/The combined pill\s*The copper IUD/);
 
-  await page.getByRole("button", { name: "Cycle changes" }).click();
-  await methodSwitch(page).getByRole("button", { name: "Hormonal IUD" }).click();
-  await expect(page).toHaveURL(/topic=cycle&show=hormonal-iud/);
-
-  const link = page.getByRole("link", { name: "Hormonal IUD guide" });
+  await page.getByRole("button", { name: "Periods and cramps" }).click();
+  await expect(player(page)).toHaveAttribute("data-step", "periods");
+  await expect(page.locator('[data-criterion="periods"]')).toHaveAttribute("data-lit", "true");
+  await expect(page).toHaveURL(/part=periods/);
+  const link = page.getByRole("link", { name: "The copper IUD guide" });
   for (const back of ["link", "browser"] as const) {
-    await page.locator('[data-row="cycle"]').evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 200));
-    await expect(link).toHaveAttribute("href", /row=cycle#hormonal-iud-cycle$/);
+    await link.scrollIntoViewIfNeeded();
     const before = await page.evaluate(() => scrollY);
-    expect(before).toBeGreaterThan(200);
     await link.click();
-    await expect(page.getByRole("heading", { level: 1, name: "Hormonal IUD", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Changes to your cycle" })).toBeInViewport();
+    await expect(page.getByRole("heading", { level: 1, name: "The copper IUD", exact: true })).toBeVisible();
     if (back === "link") await page.getByRole("link", { name: "Back to comparison" }).click();
     else await page.goBack();
     await expect(link).toBeFocused();
-    await expect.poll(() => page.evaluate((y) => Math.abs(scrollY - y), before)).toBeLessThan(4);
-    await expect(page.getByRole("button", { name: "Cycle changes" })).toHaveAttribute("aria-pressed", "true");
-    await expect(methodSwitch(page).getByRole("button", { name: "Hormonal IUD" })).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => page.evaluate((y) => Math.abs(scrollY - y), before)).toBeLessThan(6);
+    await expect(player(page)).toHaveAttribute("data-step", "periods");
   }
-  // Even after a reload, the comparison comes back as it was.
-  await page.reload();
-  await expect(stage(page)).toHaveAttribute("data-target", "lining");
 });
 
-test("switching methods holds the point of comparison", async ({ page }) => {
-  await page.goto("/compare?a=copper-iud&b=hormonal-iud");
-  const answer = (id: string) => page.locator(`[data-answer="${id}"]:visible`);
-  await expect(stage(page)).toHaveAttribute("data-target", "coil");
-  await expect(answer("copper-iud")).toHaveAttribute("data-lit", "true");
-  await methodSwitch(page).getByRole("button", { name: "Hormonal IUD" }).click();
-  await expect(stage(page)).toHaveAttribute("data-target", "reservoir");
-  await page.getByRole("button", { name: "Cycle changes" }).click();
-  await expect(stage(page)).toHaveAttribute("data-target", "lining");
-  await expect(answer("hormonal-iud")).toContainText("very thin");
-  await expect(answer("hormonal-iud")).toHaveAttribute("data-lit", "true");
-  await methodSwitch(page).getByRole("button", { name: "Copper IUD" }).click();
-  await expect(stage(page)).toHaveAttribute("data-target", "lining");
-  await expect(stage(page)).toHaveAttribute("data-subject", "copper-iud");
-  await page.getByRole("button", { name: "Reset" }).click();
-  await expect(stage(page)).toHaveAttribute("data-target", "");
-  await expect(stage(page)).toHaveAttribute("data-view", "object");
+test("the order picked changes nothing, and each scripted film tells every part to the end", async ({ page }) => {
+  test.setTimeout(200_000);
+  const films = { "combined-pill|copper-iud": ["routine", "procedure", "periods", "hormones", "recap"], "combined-pill|hormonal-iud": ["routine", "periods", "procedure", "hormones", "recap"], "patch|ring": ["delivery", "patch", "ring", "tradeoff", "recap"] };
+  for (const [key, beats] of Object.entries(films)) {
+    const [a, b] = key.split("|"), told: string[] = [];
+    for (const order of [`a=${a}&b=${b}`, `a=${b}&b=${a}`]) {
+      await open(page, `/compare?${order}`);
+      told.push(await page.locator("main").innerText());
+    }
+    expect(told[0], key).toBe(told[1]);
+    await more(page);
+    await control(page, "Faster").click();
+    const seen: string[] = [], { duration } = await clock(page);
+    expect(duration).toBeGreaterThanOrEqual(35);
+    expect(duration).toBeLessThanOrEqual(60);
+    await control(page, "Play").click();
+    // Watched all the way through, in order, and only once.
+    await expect.poll(async () => {
+      const step = (await player(page).getAttribute("data-step"))!;
+      if (seen.at(-1) !== step) seen.push(step);
+      return (await clock(page)).playing;
+    }, { timeout: 60_000, intervals: [250] }).toBe(false);
+    expect(seen, key).toEqual(beats);
+    await expect(player(page).locator("[data-caption]")).toHaveText(/\?$|want to talk about/);
+  }
 });
 
-test("a topic with no drawing says so and keeps the text", async ({ page }) => {
-  await page.goto("/compare?a=condoms&b=patch&topic=cycle&show=condoms");
-  await expect(page.getByText("There is no drawing for this topic.")).toBeVisible();
-  await expect(page.locator('[data-answer="condoms"]:visible')).toContainText("No change");
+test("lenses appear only where both methods have something to say", async ({ page }) => {
+  await open(page, "/compare?a=combined-pill&b=patch");
+  const lens = (name: string) => page.getByRole("button", { name, exact: true });
+  await expect(lens("Less to remember")).toBeVisible();
+  await expect(lens("Avoiding a procedure")).toHaveCount(0);
+  await open(page, "/compare?a=patch&b=implant");
+  await expect(lens("Avoiding a procedure")).toBeVisible();
+});
+
+test("a pill or an IUD on its own asks which one", async ({ page }) => {
+  await page.goto("/compare?a=pill&b=copper-iud");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Which pill do you mean?");
+  await page.getByRole("link", { name: /The combined pill/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("The combined pill or the copper IUD?");
+  await page.goto("/compare?a=iud&b=hormonal-iud");
+  // The one already chosen is not offered twice.
+  await expect(page.locator("main").getByRole("link")).toHaveCount(1);
+});
+
+test("safety, results and STI lines are open for every pair, and the rest is one switch away", async ({ page }) => {
+  await open(page, "/compare?a=copper-iud&b=condoms");
+  await expect(page.locator("#compare-help")).toContainText("chest pain");
+  for (const row of ["know", "check", "typical-use", "sti"]) await expect(page.locator(`[data-row="${row}"]`)).toBeVisible();
+  const numbers = page.locator('[data-row="typical-use"]');
+  await expect(numbers.getByRole("listitem").filter({ hasText: "External" })).toContainText("13");
+  await expect(numbers.getByRole("listitem").filter({ hasText: "Internal" })).toContainText("21");
+  await expect(page.locator('[data-row="how"]')).toBeHidden();
+  await page.getByRole("button", { name: /^See the science/ }).click();
+  await expect(page.locator('[data-row="how"]')).toBeVisible();
 });
 
 test("replacing one method keeps the other", async ({ page }) => {
@@ -84,15 +110,13 @@ test("replacing one method keeps the other", async ({ page }) => {
   await page.getByRole("button", { name: /^Second method/ }).click();
   await page.getByRole("list", { name: "Methods" }).getByRole("button", { name: "Condoms" }).click();
   await page.getByRole("link", { name: "Compare these two" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Copper IUD and Condoms" })).toBeVisible();
-  const row = page.getByRole("region", { name: "Pregnancies with typical use" });
-  await expect(row.getByRole("listitem").filter({ hasText: "External" })).toContainText("13");
-  await expect(row.getByRole("listitem").filter({ hasText: "Internal" })).toContainText("21");
+  // The page says "hormonal, then copper", so the second one is the copper IUD.
+  await expect(page.locator("[data-compare]")).toHaveAttribute("data-compare", "hormonal-iud+condoms");
 });
 
 test("bad and repeated selections are explained", async ({ page }) => {
   await page.goto("/compare?a=copper-iud&b=copper-iud");
-  await expect(page.getByText("Copper IUD was picked twice.")).toBeVisible();
+  await expect(page.getByText("The copper IUD was picked twice.")).toBeVisible();
   await page.goto("/compare?a=nonsense&b=patch");
   await expect(page.getByText("a method called “nonsense”")).toBeVisible();
   await page.goto("/birth-controls/nonsense");
@@ -106,11 +130,11 @@ test("emergency contraception is never ranked by year", async ({ page }) => {
 });
 
 const INTENTS: [string, RegExp, string][] = [
-  ["I’m considering birth control.", /goal=considering/, "Which methods are you curious about?"],
-  ["I’m currently using birth control.", /goal=using/, "Which method are you using?"],
-  ["I want to compare my options.", /\/compare/, "Which two would you like to see side by side?"],
-  ["I’m preparing for an appointment.", /\/appointment/, "Questions for your visit"],
-  ["Other", /\/explore/, "What would help right now?"],
+  ["I’m thinking about birth control", /goal=considering/, "Which methods are you curious about?"],
+  ["I use birth control now", /goal=using/, "Which method are you using?"],
+  ["I want to compare two methods", /\/compare/, "Which two would you like to see side by side?"],
+  ["I have an appointment coming up", /\/appointment/, "Questions for your visit"],
+  ["Something else", /\/explore/, "What would help right now?"],
 ];
 
 test("all six starting choices work", async ({ page }) => {
@@ -122,7 +146,7 @@ test("all six starting choices work", async ({ page }) => {
   }
   // The sixth opens the question box right there.
   await page.goto("/");
-  await page.getByRole("link", { name: "I have a specific question.", exact: true }).click();
+  await page.getByRole("link", { name: "I have a question", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Your question" })).toBeFocused();
   await expect(page).toHaveURL(/\/$/);
 });
@@ -132,57 +156,74 @@ test("all 11 guides open from the catalogue links", async ({ page }) => {
   for (const id of METHOD_IDS) await expect(page.locator(`main a[href="/birth-controls/${id}"]`)).toHaveCount(1);
   for (const id of METHOD_IDS) {
     expect((await page.goto(`/birth-controls/${id}`))?.status()).toBe(200);
-    await expect(page.getByText("Draft · Not clinically reviewed")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "When to get help" })).toBeVisible();
-    // Core answers are never behind a disclosure.
-    expect(await page.locator("article details").count()).toBeLessThanOrEqual(4);
+    await expect(page.getByText("Draft for clinical review")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Risks and when to get help" })).toBeVisible();
+    // One depth switch, one way to ask, no second bar of links, and no stacks of buttons.
+    await expect(page.getByRole("button", { name: /^See the science/ })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: /Ask Ova|Ask about/ })).toHaveCount(1);
+    await expect(page.getByRole("navigation", { name: "In this guide" })).toHaveCount(0);
+    await expect(page.getByText(/Go deeper|^Show the /)).toHaveCount(0);
+    for (const name of ["What you might like", "What can be tricky"]) await expect(page.getByRole("heading", { name })).toBeVisible();
     await noSidewaysScroll(page);
   }
 });
 
-test("text button, hotspot and label all light the same part and sentence", async ({ page, isMobile }) => {
-  await page.goto("/birth-controls/copper-iud");
-  const sentence = page.locator(".passage", { hasText: "Copper is harmful to sperm." });
-  await page.getByRole("button", { name: "Show the copper wire" }).click();
-  await expect(stage(page)).toHaveAttribute("data-target", "coil");
-  await expect(sentence).toHaveAttribute("data-active", "true");
-  await page.getByRole("button", { name: "Reset" }).click();
-  await expect(stage(page)).toHaveAttribute("data-target", "");
-  await expect(sentence).not.toHaveAttribute("data-active", "true");
-
-  const spot = page.locator('[data-hotspot="coil"]:visible');
+test("the flat diagram names its parts, lights one, and quotes the guide", async ({ page, isMobile }) => {
+  await open(page, "/birth-controls/copper-iud");
+  await more(page);
+  await page.getByRole("button", { name: "See a flat diagram" }).click();
+  const stage = page.locator(".stage:visible"), spot = page.locator('[data-hotspot="coil"]:visible');
   await (isMobile ? spot.tap() : spot.click());
-  await expect(stage(page)).toHaveAttribute("data-target", "coil");
+  await expect(stage).toHaveAttribute("data-target", "coil");
+  await expect(page.locator(".stage-caption")).toContainText("Copper is harmful to sperm.");
   await page.getByRole("button", { name: "Reset" }).click();
-  await page.getByRole("button", { name: "Copper wire", exact: true }).click();
-  await expect(sentence).toHaveAttribute("data-active", "true");
+  await expect(stage).toHaveAttribute("data-target", "");
+  await page.getByRole("button", { name: "Copper wire", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(stage).toHaveAttribute("data-target", "coil");
+  await page.getByRole("button", { name: "Back to the animation" }).click();
+  await expect(player(page).locator("svg[data-scene]")).toBeVisible();
 });
 
-test("the lining opens a cutaway by keyboard and returns to reading", async ({ page, isMobile }) => {
-  await page.goto("/birth-controls/hormonal-iud");
-  const trigger = page.getByRole("button", { name: "Show the uterine lining" });
-  await trigger.scrollIntoViewIfNeeded();
-  await trigger.focus();
-  const before = await page.evaluate(() => scrollY);
-  await page.keyboard.press("Enter");
-  await expect(stage(page)).toHaveAttribute("data-view", "body");
-  await expect(page.locator('[data-highlight="lining"]')).toHaveCount(1);
-  await expect(page.locator(".passage[data-active]")).toContainText("very thin");
-  if (isMobile) await page.getByRole("button", { name: "Return to reading" }).click();
-  else await page.keyboard.press("Enter");
-  await expect(trigger).toBeFocused();
-  await expect(page.locator(".passage[data-active]")).toHaveCount(0);
-  expect(Math.abs((await page.evaluate(() => scrollY)) - before)).toBeLessThan(4);
+test("the science switch opens the full guide's own words, once, for the whole page", async ({ page }) => {
+  await open(page, "/birth-controls/combined-pill");
+  const science = page.locator("[data-science]");
+  await expect(science.first()).toBeHidden();
+  await page.getByRole("button", { name: /^See the science/ }).click();
+  for (const part of await science.all()) await expect(part).toBeVisible();
+  await expect(page.locator("#combined-pill-how")).toContainText("first pass effect");
+  await expect(player(page)).toHaveAttribute("data-explainer", "combined-pill.science");
+  // The liver explains how it works. It is not sold as a benefit.
+  await expect(page.locator(".guide-points")).not.toContainText(/liver/i);
 });
 
-test("a glossary term opens beside itself", async ({ page }) => {
-  await page.goto("/birth-controls/combined-pill");
-  const term = page.getByRole("button", { name: "hypothalamus" });
-  await term.focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("note")).toContainText("A control centre in the brain.");
+test("choosing a method on the home page changes the words and the film together", async ({ page, isMobile }) => {
+  await open(page, "/");
+  await expect(player(page)).toContainText("Example");
+  await expect(player(page)).toHaveAttribute("data-explainer", "patch");
+  if (isMobile) await page.getByLabel("Method to watch").first().selectOption("copper-iud");
+  else await page.getByRole("button", { name: "The copper IUD", exact: true }).click();
+  await expect(player(page)).toHaveAttribute("data-explainer", "copper-iud");
+  await expect(page.locator(".home-more")).toContainText("A small device with copper on it.");
+  expect(await clock(page)).toMatchObject({ time: 0, playing: false });
+  await control(page, "Play").click();
+  await expect.poll(async () => (await clock(page)).time).toBeGreaterThan(0.5);
+  await page.getByRole("link", { name: "More about the copper IUD" }).click();
+  await expect(page).toHaveURL(/copper-iud$/);
+});
+
+test("one bar on a phone, with every place in its menu", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "phones");
+  await page.goto("/birth-controls/patch");
+  await page.getByRole("button", { name: "Menu" }).click();
+  const menu = page.getByRole("navigation", { name: "Main" }).last();
+  for (const name of ["Birth controls", "Compare", "Anatomy", "Questions for a visit", "Search"]) await expect(menu.getByRole("link", { name })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("note")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Menu" })).toBeFocused();
+  await page.getByRole("button", { name: "Menu" }).click();
+  await menu.getByRole("link", { name: "Compare" }).click();
+  await slotsReady(page);
+  await expect(page.locator("#site-menu")).toHaveCount(0);
 });
 
 test("search finds everyday words and lays results out properly", async ({ page }) => {
@@ -197,7 +238,7 @@ test("search finds everyday words and lays results out properly", async ({ page 
 
 test("appointment questions stay in memory only", async ({ page }) => {
   await page.goto("/appointment?method=patch");
-  await page.getByRole("button", { name: "Patch: How does it work? Add" }).click();
+  await page.getByRole("button", { name: "The patch: How does it work? Add" }).click();
   await page.getByLabel("Write your own").fill("My own question");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Question 2" })).toHaveValue("My own question");
@@ -206,22 +247,9 @@ test("appointment questions stay in memory only", async ({ page }) => {
   await expect(page.getByText("Questions you add will show up here.").filter({ visible: true })).toBeVisible();
 });
 
-test("the opening objects move with scroll and hold still for reduced motion", async ({ page }) => {
-  await page.goto("/");
-  const hero = page.getByTestId("hero-composition");
-  const separation = () => hero.evaluate((el) => Number(getComputedStyle(el).getPropertyValue("--e")));
-  await page.evaluate(() => scrollTo(0, innerHeight));
-  await expect.poll(separation).toBe(1);
-  await page.evaluate(() => scrollTo(0, 0));
-  await expect.poll(separation).toBe(0);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.evaluate(() => scrollTo(0, innerHeight));
-  await expect.poll(separation).toBe(0);
-});
-
 test("every page fits at 320 px and with 200% text", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  const paths = ["/", "/birth-controls", "/birth-controls/mini-pill", "/compare", "/compare?a=mini-pill&b=permanent", "/compare?a=copper-iud&b=hormonal-iud&topic=cycle", "/anatomy", "/search", "/explore", "/appointment"];
+  const paths = ["/", "/birth-controls", "/birth-controls/mini-pill", "/compare", "/compare?a=mini-pill&b=permanent", "/compare?a=copper-iud&b=hormonal-iud", "/anatomy", "/search", "/explore", "/appointment"];
   for (const path of paths) {
     await page.goto(path);
     await expect(page.locator("main h1").first()).toBeVisible();

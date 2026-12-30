@@ -5,7 +5,7 @@ import { heroSeparation, MAX_ROTATION_DEG } from "@/lib/hero-motion";
 import { useLit } from "./art/lit";
 import { IudObject, PillPackObject, RingObject } from "./art/objects";
 
-export type HeroObject = "ring" | "pack" | "iud";
+type HeroObject = "ring" | "pack" | "iud";
 
 type Piece = {
   id: HeroObject;
@@ -64,10 +64,9 @@ const place = ({ id, left, width, from }: Piece) =>
 
 /**
  * The objects begin gathered and line up along one baseline as the page
- * scrolls. Scrolling is only read, never changed. `lit` lets the goal picker
- * point at the objects that match a choice.
+ * scrolls. Scrolling is only read, never changed.
  */
-export function HeroComposition({ lit = null }: { lit?: HeroObject[] | null }) {
+export function HeroComposition() {
   const ref = useRef<HTMLDivElement>(null);
   const { lit: paint, defs } = useLit();
 
@@ -103,7 +102,7 @@ export function HeroComposition({ lit = null }: { lit?: HeroObject[] | null }) {
         </svg>
       ))}
       {PIECES.map((piece) => (
-        <div key={piece.id} className="hero-object" data-role={lit ? (lit.includes(piece.id) ? "lit" : "quiet") : undefined} style={{ ...place(piece), bottom: "7%" }}>
+        <div key={piece.id} className="hero-object" style={{ ...place(piece), bottom: "7%" }}>
           <svg viewBox={piece.viewBox} aria-hidden="true" className="block w-full overflow-visible">
             {piece.shape}
           </svg>

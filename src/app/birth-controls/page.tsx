@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { DraftBadge, Unpublished } from "@/components/content-status";
+import { DraftNote, Unpublished } from "@/components/content-status";
 import { MethodBrowser } from "@/components/method-browser";
-import { getLibrary } from "@/lib/content/library";
+import { getLibrary, getPlain } from "@/lib/content/library";
+import { plainCard } from "@/lib/content/words";
 import { getCatalogue } from "@/lib/content/selectors";
 
 export const metadata: Metadata = { title: "Birth controls" };
@@ -10,13 +11,13 @@ export const metadata: Metadata = { title: "Birth controls" };
 const PROMPTS: Record<string, { title: string; hint: string }> = {
   considering: {
     title: "Which methods are you curious about?",
-    hint: "Open one to read about it, or choose two to compare. Not sure? Look through them all.",
+    hint: "Open one to see how it works, or compare two. Not sure yet? Look through them all.",
   },
   using: {
     title: "Which method are you using?",
-    hint: "Its guide has shortcuts to what might change, when to get help and how it works.",
+    hint: "Its guide shows what might change, how it works and when to get help.",
   },
-  browse: { title: "Birth controls", hint: "Open a method to read about it, or choose two to compare." },
+  browse: { title: "Birth controls", hint: "Open a method to see how it works, or compare two." },
 };
 
 export default function BirthControlsPage({ searchParams }: PageProps<"/birth-controls">) {
@@ -25,12 +26,12 @@ export default function BirthControlsPage({ searchParams }: PageProps<"/birth-co
 
   return (
     <div className="wrap pt-6 md:pt-8">
-      <DraftBadge stage={loaded.stage} />
+      <DraftNote stage={loaded.stage} />
       <Suspense fallback={<Prompt goal="browse" />}>
         <PromptFromUrl searchParams={searchParams} />
       </Suspense>
       <div className="mt-5">
-        <MethodBrowser methods={getCatalogue(loaded.library)} />
+        <MethodBrowser methods={getCatalogue(loaded.library).map((c) => plainCard(c, getPlain()))} />
       </div>
     </div>
   );

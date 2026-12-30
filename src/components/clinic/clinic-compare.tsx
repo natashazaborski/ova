@@ -7,7 +7,7 @@ import type { MethodId } from "@/lib/content/ids";
 import type { Library } from "@/lib/content/schema";
 import { getMethod } from "@/lib/content/selectors";
 import { MethodArt } from "../art/method-art";
-import { CellContent } from "../comparison-view";
+import { CellContent } from "../compare/compare-details";
 import { RichText } from "../rich-text";
 import { MethodPicker } from "./clinic-start";
 

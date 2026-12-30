@@ -28,17 +28,6 @@ export function getTerm(library: Library, term: string): GlossaryTerm | null {
   return library.glossary.find((g) => g.term.toLowerCase() === wanted) ?? null;
 }
 
-/** Glossary terms that actually appear in a method's two guides. */
-export function getTermsUsedBy(library: Library, method: Method): GlossaryTerm[] {
-  const inDepth = Object.entries(method.inDepth.sections).filter(([heading]) => heading !== "Want to read more");
-  const text = [...Object.values(method.simple.sections), ...inDepth.map(([, body]) => body)].join("\n");
-  return library.glossary.filter(({ term }) => {
-    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const acronym = term === term.toUpperCase();
-    return new RegExp(`\\b${escaped}s?\\b`, acronym ? "" : "i").test(text);
-  });
-}
-
 export type SharedKey = keyof typeof SHARED_PARAGRAPHS;
 
 export function getSharedGuidance(library: Library, key: SharedKey): string {

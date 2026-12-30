@@ -29,7 +29,9 @@ const TROUBLE: Record<VoiceError, string> = {
 };
 
 type Heard = Transcript & { /** Where the reader was when they spoke. */ from: AskContext };
-const samePlace = (a: AskContext, b: AskContext) => a.methodId === b.methodId && a.variant === b.variant && a.on.join() === b.on.join();
+/** Spoken before the page had said what it is about: nothing to be confused with. */
+const unplaced = (c: AskContext) => c.page === "other" && c.on.length === 0;
+const samePlace = (a: AskContext, b: AskContext) => unplaced(a) || a.methodId === b.methodId && a.variant === b.variant && a.on.join() === b.on.join();
 
 type Props = {
   mode: VoiceMode;

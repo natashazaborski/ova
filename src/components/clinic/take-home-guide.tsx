@@ -34,7 +34,20 @@ export function TakeHomeGuide({ guide, preview = false }: { guide: TakeHome; pre
           <section key={m.key} aria-label={m.title}>
             {m.art && <MethodArt id={m.art} className="h-32 w-auto max-w-full print:h-20" />}
             {pair && <Head className="font-display text-[min(1.875rem,8vw)] leading-tight font-normal">{m.title}</Head>}
-            <p className="mt-1 text-lg print:text-[1em]">{m.summary}</p>
+            <p className="mt-1 text-lg print:text-[1em]">{m.plain?.summary ?? m.summary}</p>
+            {m.plain && (
+              <div data-plain className="mt-2 space-y-1.5">
+                <p>
+                  <span className="font-semibold">How it prevents pregnancy:</span> {m.plain.how}
+                </p>
+                <p>
+                  <span className="font-semibold">What you might like:</span> {m.plain.like}
+                </p>
+                <p>
+                  <span className="font-semibold">What can be tricky:</span> {m.plain.tricky}
+                </p>
+              </div>
+            )}
             <p className="mt-2">
               Hormones: <span className="font-semibold">{m.hormones}</span>
             </p>

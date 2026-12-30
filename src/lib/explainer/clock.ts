@@ -37,13 +37,15 @@ const take = (clock: ExplainerClock) => {
 export class ExplainerClock {
   time = 0;
   playing = false;
-  loop = true;
+  loop = false;
   /** With sound, one telling is enough: it ends instead of talking in circles. */
   once = false;
-  /** Slows the story down while a longer sentence is being read aloud. */
+  /** The speed the reader chose. A recording plays at the same speed. */
   rate = 1;
-  /** Holds here, still moving nothing, until the voice has finished. */
-  waitAt: number | null = null;
+  /** A recording's own position. While set, the picture follows the voice. */
+  follow: (() => number | null) | null = null;
+  /** Goes up on every deliberate move, so the voice knows to move too. */
+  jumps = 0;
   /** Set when a step was picked while still: shown at `at`, played from `from`. */
   private parked: { at: number; from: number } | null = null;
   /** Set while one step plays alone. It stops there. */
@@ -73,6 +75,7 @@ export class ExplainerClock {
     if (this.parked) this.time = this.parked.from;
     else if (this.time >= this.duration) this.time = 0;
     this.parked = null;
+    this.jumps += 1;
     this.playing = true;
     this.last = this.env.now();
     this.frame = this.env.request(this.tick);
@@ -108,16 +111,23 @@ export class ExplainerClock {
 
   seek = (time: number) => {
     this.parked = null;
+    this.jumps += 1;
     this.time = Math.min(this.duration, Math.max(0, Number.isFinite(time) ? time : 0));
     this.tell();
   };
 
   replay = () => {
     this.parked = null;
+    this.jumps += 1;
     this.time = 0;
     this.last = this.env.now();
     if (this.playing) this.tell();
     else this.play();
+  };
+
+  setRate = (rate: number) => {
+    this.rate = rate;
+    this.tell();
   };
 
   setLoop = (loop: boolean) => {
@@ -129,14 +139,11 @@ export class ExplainerClock {
     if (!this.playing) return;
     const now = this.env.now();
     // A long gap means the page was busy, not that the story moved on.
-    this.time += Math.min(0.25, Math.max(0, now - this.last)) * this.rate;
+    const heard = this.follow?.() ?? null;
+    if (heard !== null) this.time = Math.min(this.duration, heard);
+    // Following a voice that is still loading: hold, and do not run ahead.
+    else if (!this.follow) this.time += Math.min(0.25, Math.max(0, now - this.last)) * this.rate;
     this.last = now;
-    if (this.waitAt !== null && this.time >= this.waitAt - 0.01) {
-      this.time = this.waitAt - 0.01;
-      this.tell();
-      this.frame = this.env.request(this.tick);
-      return;
-    }
     if (this.until !== null && this.time >= this.until) {
       // Just inside the step, so it stays the current one.
       this.time = this.until - 0.01;

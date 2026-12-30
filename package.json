@@ -15,6 +15,8 @@
     "test:voice": "vitest run --mode live-voice --silent=false",
     "test:release": "vitest run --mode release",
     "test:e2e": "playwright test",
+    "audit:content": "node scripts/audit-content.mjs",
+    "narration:sheet": "node scripts/narration-sheet.mjs",
     "check:production": "node scripts/check-production.mjs"
   },
   "dependencies": {

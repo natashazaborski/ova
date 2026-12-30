@@ -15,7 +15,7 @@ export function SiteFooter() {
     <footer data-site-chrome data-print="hide" className="mt-20 border-t border-rule bg-surface">
       <div className="wrap grid gap-10 py-12 md:grid-cols-3">
         <div>
-          <p className="font-display text-3xl leading-none text-primary">Ova</p>
+          <p className="font-heading text-3xl leading-none font-extrabold tracking-[-0.05em] text-primary lowercase">Ova</p>
           <p className="mt-3 max-w-xs text-[0.9375rem] text-ink-soft">
             Ova offers general education. It does not replace care from a clinician or pharmacist.
           </p>

@@ -31,8 +31,8 @@ function Figure({ player, isDraft }: { player: ExplainerPlayer; isDraft: boolean
     order: (order) => orderPlayer(player, order),
   });
   return (
-    <figure ref={box} aria-label="An example cycle" className="rounded-card bg-stage p-3 sm:p-5">
-      <ExplainerFigure player={player} title="An example cycle" isDraft={isDraft} deeper="hormones" width="mx-auto lg:max-w-[max(22rem,calc((100dvh-25rem)*1.3333))]" />
+    <figure ref={box} aria-label="An example cycle">
+      <ExplainerFigure player={player} isDraft={isDraft} />
     </figure>
   );
 }

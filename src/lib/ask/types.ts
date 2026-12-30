@@ -10,22 +10,22 @@ import { SUGGESTIBLE, type Suggestible } from "./commands";
 /** What a question can be about. The labels are Ova's own headings. */
 export const TOPICS = {
   how: "How it works",
-  delivery: "Route into the body",
-  ovulation: "Ovulation",
-  mucus: "Cervical mucus",
+  delivery: "How it gets in",
+  ovulation: "Releasing an egg",
+  mucus: "Fluid at the cervix",
   lining: "Uterine lining",
   device: "The device",
   periods: "Periods",
   hormones: "Hormones",
-  effectiveness: "The numbers",
-  sideEffects: "Good to know",
+  effectiveness: "How well it works",
+  sideEffects: "Side effects and risks",
   eligibility: "Who should check first",
   sti: "STI protection",
   missed: "Missed or late",
   medicines: "Other medicines",
   duration: "How long it lasts",
-  benefits: "Potential benefits",
-  tradeoffs: "Trade-offs",
+  benefits: "What you might like",
+  tradeoffs: "What can be tricky",
   pain: "Pain",
   what: "What it is",
 } as const;
@@ -79,6 +79,8 @@ export type PageAction =
       anyVersion: boolean;
       /** Part to open in 3D. The two IUDs only. */
       solid: TargetId | null;
+      /** Words of the picture label to point at. */
+      point?: string;
     }
   | { type: "part"; id: string; name: string; targetId: TargetId }
   | { type: "row"; id: string; name: string; rowId: string }
@@ -91,7 +93,9 @@ export type Excerpt = {
   /** "Patch · What happens in your body" */
   source: string;
   text: string;
-  /** The animation's own caption for this, when it is plainer. */
+  /** "The patch", for answers about two methods or two kinds. */
+  who: string | null;
+  /** The same thing in fewer, easier words, when there is such a line. */
   plain: string | null;
   /** Where the original sentence is. */
   href: string;

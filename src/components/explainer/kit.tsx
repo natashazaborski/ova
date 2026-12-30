@@ -10,18 +10,18 @@ export const H = 600;
 
 /** Names a paint or clip that belongs to this drawing only. */
 export type Paint = { url: (name: string) => string; id: (name: string) => string };
-export type Label = { text: string; x: number; y: number; show: number };
+export type Label = { text: string; x: number; y: number; show: number; /** May run to several lines, within half the picture. */ wrap?: boolean; /** Words on the drawing itself, without a white pill. */ plain?: boolean };
 export type Frame = { art: ReactNode; labels: Label[] };
 export type Scene = (t: number, paint: Paint) => Frame;
 
-export const INK = { plum: "#35273E", teal: "#23685F", copper: "#B87543", progestin: "#6D4C86", estrogen: "#C9627A", soft: "#5E5865" };
+export const INK = { plum: "#35273E", teal: "#23685F", copper: "#B87543", progestin: "#17695C", lh: "#B4560B", soft: "#5E5865" };
 
 /* ---------- Paints ---------- */
 
 const LINEAR: Record<string, { to: [number, number]; stops: [number, string, number?][] }> = {
   skinTop: { to: [0.2, 1], stops: [[0, "#F8E6DA"], [1, "#EBCDB9"]] },
-  epidermis: { to: [0, 1], stops: [[0, "#EFCFBB"], [1, "#E2B49C"]] },
-  dermis: { to: [0, 1], stops: [[0, "#F4DAD0"], [1, "#EBC3B8"]] },
+  epidermis: { to: [0, 1], stops: [[0, "#F6CDB2"], [1, "#EFA78C"]] },
+  dermis: { to: [0.6, 1], stops: [[0, "#FCD9C5"], [1, "#F6BDA9"]] },
   fat: { to: [0, 1], stops: [[0, "#F7E7C9"], [1, "#EED6AC"]] },
   muscle: { to: [0.1, 1], stops: [[0, "#D58F8B"], [1, "#B86E70"]] },
   organ: { to: [0.15, 1], stops: [[0, "#E0A7A3"], [0.5, "#CD8888"], [1, "#B87377"]] },
@@ -33,10 +33,8 @@ const LINEAR: Record<string, { to: [number, number]; stops: [number, string, num
   liver: { to: [0.3, 1], stops: [[0, "#C98A7E"], [1, "#A2655D"]] },
   gut: { to: [0.2, 1], stops: [[0, "#EDC0B4"], [1, "#D39A90"]] },
   silicone: { to: [0.1, 1], stops: [[0, "#FFFFFF"], [0.45, "#F6EFE8"], [1, "#CDBDB1"]] },
-  patch: { to: [0.3, 1], stops: [[0, "#FFF6EC"], [1, "#E8CDB6"]] },
+  patch: { to: [0.2, 1], stops: [[0, "#FFF6E8"], [1, "#EFCDB0"]] },
   sheath: { to: [0, 1], stops: [[0, "#DCE9E4", 0.9], [0.5, "#F7FBF9", 0.65], [1, "#BFD3CA", 0.9]] },
-  /** Lets a cut block of tissue fade out instead of ending in a straight edge. */
-  edge: { to: [1, 0], stops: [[0, "#F8F2EC", 0], [1, "#F8F2EC", 1]] },
   fluid: { to: [0, 1], stops: [[0, "#F2EFE4"], [1, "#DDD8C4"]] },
 };
 const RADIAL: Record<string, [number, string, number?][]> = {
@@ -46,9 +44,10 @@ const RADIAL: Record<string, [number, string, number?][]> = {
   egg: [[0, "#FFFDF4"], [0.6, "#FBE9B8"], [1, "#E9C577"]],
   brain: [[0, "#F3D0CB"], [0.7, "#DFA8A6"], [1, "#C78A8D"]],
   depot: [[0, "#FFFFFF", 0.98], [0.5, "#EFE6F5", 0.9], [1, "#C9B4DA", 0.15]],
-  glow: [[0, "#6D4C86", 0.42], [1, "#6D4C86", 0]],
+  glow: [[0, "#17695C", 0.34], [1, "#17695C", 0]],
   copperGlow: [[0, "#C9803F", 0.45], [1, "#C9803F", 0]],
-  tealGlow: [[0, "#23685F", 0.35], [1, "#23685F", 0]],
+  lhGlow: [[0, "#E08A2E", 0.5], [1, "#E08A2E", 0]],
+  gland: [[0, "#E58A92"], [0.6, "#C8616F"], [1, "#A3475A"]],
   lens: [[0, "#FFFDFA"], [1, "#F5E7E2"]],
   shade: [[0, "#35273E", 0.2], [1, "#35273E", 0]],
   floor: [[0, "#FFFFFF", 0.95], [1, "#FFFFFF", 0]],
@@ -135,23 +134,17 @@ export function Lens({ paint, name, from, to, k, children }: { paint: Paint; nam
 
 /* ---------- Signals. Shape and colour both carry the meaning. ---------- */
 
-export type SignalKind = "progestin" | "estrogen" | "lh" | "copper";
+/** "hormone" comes from the method. "lh" comes from the body's own gland. */
+export type SignalKind = "hormone" | "lh" | "copper";
 
 export function Signal({ kind, x, y, s = 1, o = 1, r = 0 }: { kind: SignalKind; x: number; y: number; s?: number; o?: number; r?: number }) {
   if (o <= 0.02) return null;
-  const at = `translate(${x} ${y}) rotate(${r}) scale(${s})`;
-  if (kind === "progestin")
+  const at = `translate(${x} ${y}) rotate(${kind === "hormone" ? 0 : r}) scale(${s})`;
+  if (kind === "hormone")
     return (
       <g transform={at} opacity={o}>
-        <path d="M0-9L7.8-4.5V4.5L0 9L-7.8 4.5V-4.5Z" fill={INK.progestin} stroke="#fff" strokeWidth="1.6" strokeLinejoin="round" />
-        <path d="M-3.5-3.8L0-5.8L3.5-3.8" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" opacity=".7" />
-      </g>
-    );
-  if (kind === "estrogen")
-    return (
-      <g transform={at} opacity={o}>
-        <circle r="8" fill={INK.estrogen} stroke="#fff" strokeWidth="1.6" />
-        <path d="M-4-3A5 5 0 0 1 0-5" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" opacity=".7" />
+        <circle r="9" fill={INK.progestin} stroke="#fff" strokeWidth="1.4" />
+        <circle cx="-3" cy="-3.2" r="2.1" fill="#CFEDE4" />
       </g>
     );
   if (kind === "copper")
@@ -161,9 +154,8 @@ export function Signal({ kind, x, y, s = 1, o = 1, r = 0 }: { kind: SignalKind; 
       </g>
     );
   return (
-    <g transform={at} opacity={o} fill="none" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M-7-10L5 0L-7 10" stroke="#fff" strokeWidth="9" />
-      <path d="M-7-10L5 0L-7 10" stroke={INK.teal} strokeWidth="5" />
+    <g transform={at} opacity={o}>
+      <path d="M-8-9.500L11 0L-8 9.500Z" fill={INK.lh} stroke="#fff" strokeWidth="2.200" strokeLinejoin="round" />
     </g>
   );
 }
@@ -187,12 +179,12 @@ export function Flow({ t, path, kind, count, start, gap, travel, s = 1, spread =
 
 export const Vessel = memo(function Vessel({ d, w = 46, cap = "round" }: { d: string; w?: number; cap?: "round" | "butt" }) {
   return (
-    // Inner layers run a little past a cut end, so two joined vessels show no line.
-    <g fill="none" strokeLinecap={cap === "butt" ? "square" : cap} strokeLinejoin="round">
-      <path d={d} stroke="#A65C68" strokeWidth={w} strokeLinecap={cap} />
-      <path d={d} stroke="#CC7F84" strokeWidth={w * 0.88} />
-      <path d={d} stroke="#F0CBC6" strokeWidth={w * 0.66} />
-      <path d={d} stroke="#F8E0DB" strokeWidth={w * 0.3} opacity=".7" />
+    // Every layer ends at the same cut, so one vessel laid over another shows no line.
+    <g fill="none" strokeLinecap={cap} strokeLinejoin="round">
+      <path d={d} stroke="#A9506A" strokeWidth={w} />
+      <path d={d} stroke="#CF7A89" strokeWidth={w * 0.9} />
+      <path d={d} stroke="#F2A9A8" strokeWidth={w * 0.72} />
+      <path d={d} stroke="#F7BDB9" strokeWidth={w * 0.32} opacity=".8" />
     </g>
   );
 });
@@ -209,10 +201,10 @@ export function taper(path: Route, from: number, to: number, start = 0): (share:
 export const TaperedVessel = memo(function TaperedVessel({ shape }: { shape: (share: number) => string }) {
   return (
     <g>
-      <path d={shape(1)} fill="#A65C68" />
-      <path d={shape(0.88)} fill="#CC7F84" />
-      <path d={shape(0.66)} fill="#F0CBC6" />
-      <path d={shape(0.3)} fill="#F8E0DB" opacity=".7" />
+      <path d={shape(1)} fill="#A9506A" />
+      <path d={shape(0.9)} fill="#CF7A89" />
+      <path d={shape(0.72)} fill="#F2A9A8" />
+      <path d={shape(0.32)} fill="#F7BDB9" opacity=".8" />
     </g>
   );
 });
@@ -340,69 +332,116 @@ export function Ovary({ paint, t, state, tube = true }: { paint: Paint; t: numbe
   );
 }
 
-/* ---------- Brain and ovary, joined by blood ---------- */
+/* ---------- The gland and the ovary, joined by one blood vessel ---------- */
 
-const HEAD = "M70 336C74 296 62 266 44 234C16 186 22 108 72 64C122 22 208 20 246 70C266 96 268 122 266 146C268 158 284 176 288 190C290 199 280 203 273 205C276 212 277 218 271 224C276 230 272 238 267 242C270 258 262 270 240 270C224 270 215 275 212 292C210 306 212 320 216 336Z";
-const PITUITARY: Pt = [196, 216];
-export const IN_ROUTE = route([[-60, 470], [70, 462], [150, 420], [178, 330], [190, 236]]);
-export const SIGNAL_ROUTE = route([[214, 222], [330, 214], [450, 236], [520, 296], [548, 344]]);
+/** Everything in this picture is placed from these points, so paths start and end on real shapes. */
+export const AXIS = {
+  inset: { x: 236, y: 156, r: 140 },
+  gland: { x: 236, y: 184, rx: 36, ry: 21 },
+  ovary: { x: 584, y: 424, s: 0.8 },
+};
+/** Half the drawn ovary's width, so the vessel ends at its edge. */
+const OVARY_EDGE = AXIS.ovary.x - 150 * AXIS.ovary.s;
+const PAST_GLAND: Pt[] = [[290, 246], [340, 312], [388, 382], [OVARY_EDGE - 26, 418], [OVARY_EDGE + 20, 424]];
+/** One tube: in from the method, past the gland, on to the ovary. */
+export const BLOOD = route([[-60, 470], [54, 464], [122, 414], [158, 318], [186, 250], [236, 226], ...PAST_GLAND]);
+/** LH leaves the gland, steps into the same vessel and rides it to the ovary. */
+export const LH_ROUTE = route([[AXIS.gland.x, AXIS.gland.y + 4], [AXIS.gland.x + 6, 216], [262, 230], ...PAST_GLAND]);
 
-const Head = memo(function Head({ paint }: { paint: Paint }) {
+const GlandInset = memo(function GlandInset({ paint }: { paint: Paint }) {
+  const { inset, gland } = AXIS;
   return (
     <g>
-      <path d={HEAD} fill={paint.url("body")} stroke="#CFAE9A" strokeWidth="2.5" strokeLinejoin="round" />
-      <path d="M62 138C58 88 104 52 156 54C212 56 246 92 242 138C240 166 214 180 186 180C150 182 124 192 98 180C76 172 64 160 62 138Z" fill={paint.url("brain")} stroke="#BC8084" strokeWidth="2" />
-      <g fill="none" stroke="#C48A8C" strokeWidth="2.6" strokeLinecap="round" opacity=".75">
-        <path d="M84 120C98 100 116 110 124 92M108 158C122 134 146 146 152 122M140 78C152 92 172 82 180 98M172 156C176 136 200 144 206 122M206 90C214 100 226 104 230 118M78 148C88 142 94 148 100 142" />
+      <circle cx={inset.x} cy={inset.y + 6} r={inset.r + 2} fill={INK.plum} opacity=".08" />
+      <clipPath id={paint.id("inset")}>
+        <circle cx={inset.x} cy={inset.y} r={inset.r} />
+      </clipPath>
+      <circle cx={inset.x} cy={inset.y} r={inset.r} fill={paint.url("lens")} />
+      <g clipPath={paint.url("inset")}>
+        {/* The underside of the brain. No head and no face, so nothing can seem to leave a mouth. */}
+        <path d="M80 0H392V92C376 118 340 124 312 116C292 126 268 130 250 122L236 134L222 122C204 130 178 126 160 116C130 124 98 116 80 92Z" fill={paint.url("brain")} stroke="#BC8084" strokeWidth="2.5" strokeLinejoin="round" />
+        <g fill="none" stroke="#C48A8C" strokeWidth="3" strokeLinecap="round" opacity=".7">
+          <path d="M108 88C120 66 146 78 150 54M168 104C176 82 204 92 206 66M264 104C262 82 292 88 292 62M322 104C324 82 352 88 356 60M212 44C228 58 250 48 262 58M112 44C128 54 144 44 156 32M312 40C328 50 344 42 356 30" />
+        </g>
+        <path d={`M${gland.x} 126V${gland.y - 10}`} stroke="#B9727B" strokeWidth="11" strokeLinecap="round" />
       </g>
-      <path d="M134 176C130 196 118 204 118 236" stroke="#D29B9B" strokeWidth="15" fill="none" strokeLinecap="round" />
-      <path d="M184 178C188 190 192 196 194 206" stroke="#B9727B" strokeWidth="7" fill="none" strokeLinecap="round" />
-      <ellipse cx={PITUITARY[0]} cy={PITUITARY[1]} rx="15" ry="11" fill="#A8525F" stroke="#fff" strokeWidth="2.5" />
+      <circle cx={inset.x} cy={inset.y} r={inset.r} fill="none" stroke="#fff" strokeWidth="6" />
+      <circle cx={inset.x} cy={inset.y} r={inset.r + 3.5} fill="none" stroke={INK.teal} strokeWidth="1.6" opacity=".5" />
+    </g>
+  );
+});
+
+const Gland = memo(function Gland({ paint }: { paint: Paint }) {
+  const { x, y, rx, ry } = AXIS.gland;
+  return (
+    <g>
+      <ellipse cx={x} cy={y} rx={rx} ry={ry} fill={paint.url("gland")} stroke="#fff" strokeWidth="3" />
+      <path d={`M${x - rx * 0.55} ${y - ry * 0.35}Q${x} ${y - ry * 0.85} ${x + rx * 0.4} ${y - ry * 0.45}`} fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity=".55" />
+      {/* Leads to the gland's own label, clear of the brain above it. */}
+      <path d={`M${x + rx - 4} ${y - 6}L${x + 158} 156`} stroke={INK.plum} strokeWidth="1.800" fill="none" />
     </g>
   );
 });
 
 export type AxisState = {
-  /** Hormones reaching the brain: when they start, or null for none. */
+  /** Method hormones: when they start to come in, or null for none. */
   arrive: number | null;
-  kinds: SignalKind[];
-  /** Strength of the LH signal, 0 to 1, at this moment. */
-  signal: number;
+  /** How much LH the gland sends at a moment, 0 to 1. Null leaves LH out of the picture. */
+  lh: ((time: number) => number) | null;
   ovary: OvaryState;
+  ovaryShown?: number;
 };
 
-/**
- * The brain sends LH down to the ovary; hormones from the method come up and
- * quieten it. Drawn as one connected picture in the board's own units.
- */
-export function BrainAndOvary({ paint, t, state }: { paint: Paint; t: number; state: AxisState }) {
-  const { arrive, kinds, signal, ovary } = state;
-  const settled = arrive === null ? 0 : seg(t, arrive + 1.4, arrive + 3);
+const LH_TRAVEL = 2.6;
+
+export function GlandAndOvary({ paint, t, state }: { paint: Paint; t: number; state: AxisState }) {
+  const { arrive, lh, ovary, ovaryShown = 1 } = state;
   return (
     <g>
-      <Head paint={paint} />
-      <Vessel d={IN_ROUTE.d} w={44} cap="butt" />
-      <Cells t={t} path={IN_ROUTE} count={13} spread={18} size={0.9} />
-      {/* The signal's route is always there. It empties when the signal stops. */}
-      <path d={SIGNAL_ROUTE.d} fill="none" stroke="#fff" strokeWidth="24" strokeLinecap="round" opacity=".85" />
-      <path d={SIGNAL_ROUTE.d} fill="none" stroke={INK.teal} strokeWidth="2" strokeDasharray="2 9" strokeLinecap="round" opacity={0.35 + 0.35 * signal} />
-      <circle cx={PITUITARY[0]} cy={PITUITARY[1]} r="44" fill={paint.url("tealGlow")} opacity={signal * (0.65 + 0.35 * Math.sin(t * 4.4))} />
-      <circle cx={PITUITARY[0]} cy={PITUITARY[1]} r="50" fill={paint.url("glow")} opacity={settled} />
-      {Array.from({ length: 6 }, (_, i) => {
-        const u = cyclic(i / 6 + t * 0.2);
-        const p = SIGNAL_ROUTE.at(u);
-        // Signals already on their way arrive; new ones stop being sent.
-        return <Signal key={i} kind="lh" x={p.x} y={p.y} r={p.angle} s={0.95} o={Math.min(1, u * 9, (1 - u) * 9) * clamp01(signal * 2.2 - (1 - u) * 1.2)} />;
+      <GlandInset paint={paint} />
+      {lh && <circle cx={AXIS.gland.x} cy={AXIS.gland.y} r="66" fill={paint.url("lhGlow")} opacity={lh(t) ** 1.5} />}
+      <Vessel d={BLOOD.d} w={46} cap="butt" />
+      <Gland paint={paint} />
+      <Cells t={t} path={BLOOD} count={18} spread={18} size={0.9} seconds={9} o={0.5} />
+      {arrive !== null && Array.from({ length: 11 }, (_, i) => {
+        // A steady line of them, passing the gland and going on to the ovary.
+        const u = cyclic((t - arrive) / 6 - i / 11);
+        if (t - arrive < u * 6 - 0.01) return null;
+        const p = BLOOD.at(u), a = ((p.angle + 90) * Math.PI) / 180, off = (scatter(i, 3) - 0.5) * 16;
+        return <Signal key={i} kind="hormone" x={p.x + Math.cos(a) * off} y={p.y + Math.sin(a) * off} s={0.85} o={Math.min(1, ((1 - u) * BLOOD.length) / 30)} />;
       })}
-      <At x={590} y={420} s={0.98}>
+      {lh && Array.from({ length: 16 }, (_, i) => {
+        const u = cyclic(i / 16 + t / LH_TRAVEL), left = t - u * LH_TRAVEL;
+        // Each marker exists only if the gland was sending enough when it left.
+        const strength = clamp01((lh(left) - (0.08 + ((i * 7) % 16) / 16)) * 8);
+        const p = LH_ROUTE.at(u), a = ((p.angle + 90) * Math.PI) / 180, off = u < 0.12 ? 0 : (scatter(i, 5) - 0.5) * 14;
+        return <Signal key={`lh${i}`} kind="lh" x={p.x + Math.cos(a) * off} y={p.y + Math.sin(a) * off} r={p.angle} s={0.95} o={strength * Math.min(1, u * 14, (1 - u) * 12)} />;
+      })}
+      <At x={AXIS.ovary.x} y={AXIS.ovary.y} s={AXIS.ovary.s} o={ovaryShown}>
         <Ovary paint={paint} t={t} state={ovary} />
       </At>
-      {arrive !== null && <Flow t={t} path={IN_ROUTE} kind={kinds} count={9} start={arrive} gap={0.3} travel={2} spread={9} s={0.95} />}
-      {arrive !== null &&
-        Array.from({ length: 6 }, (_, i) => {
-          const a = (i / 6) * Math.PI * 2 + 0.4, k = seg(t, arrive + 1.6 + i * 0.22, arrive + 2.4 + i * 0.22);
-          return <Signal key={i} kind={kinds[i % kinds.length]} x={PITUITARY[0] + Math.cos(a) * 27 * (1.4 - 0.4 * k)} y={PITUITARY[1] + Math.sin(a) * 23 * (1.4 - 0.4 * k)} s={0.8} o={k} />;
-        })}
+    </g>
+  );
+}
+
+/** A line with a quick rise, or without one. No numbers: it is a pattern, not a measurement. */
+export function LhLine({ level, from, to, t, ghost }: { level: (time: number) => number; from: number; to: number; t: number; ghost?: (time: number) => number }) {
+  const x0 = 570, x1 = 766, y0 = 190, high = 96;
+  const draw = (f: (time: number) => number, end: number) => {
+    let d = "";
+    for (let i = 0; i <= 60; i++) {
+      const at = lerp(from, to, i / 60);
+      if (at > end && i > 0) break;
+      d += `${i ? "L" : "M"}${(x0 + 14 + ((x1 - x0 - 28) * i) / 60).toFixed(1)} ${(y0 - 14 - f(at) * high).toFixed(1)}`;
+    }
+    return d;
+  };
+  return (
+    <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <rect x={x0 - 8} y={52} width={x1 - x0 + 16} height={y0 - 38} rx="16" fill="#fff" opacity=".86" />
+      <path d={`M${x0 + 8} ${y0 - 4}H${x1 - 8}`} stroke="#B9B0BB" strokeWidth="2" />
+      {ghost && <path d={draw(ghost, to)} stroke={INK.lh} strokeWidth="2.500" strokeDasharray="1 8" opacity=".6" />}
+      <path d={draw(level, t)} stroke={INK.lh} strokeWidth="5" />
     </g>
   );
 }
@@ -529,8 +568,7 @@ export function Mucus({ t, thickens, sperm = 12, from = 0, paint }: { t: number;
 
 /* ---------- Skin in section ---------- */
 
-export const CAPILLARY: Pt[] = [[240, 470], [262, 400], [270, 330], [300, 286], [338, 300], [350, 356], [392, 330], [416, 282], [452, 290], [466, 352], [498, 400], [520, 470]];
-/** Where the brain-and-ovary picture sits, further along the same vessel. */
+/** Where the gland-and-ovary picture sits, further along the same vessel. */
 export const NEXT = 1040;
 /** Where the local vessel meets that picture. Drawn past it, so no gap shows. */
 export const JOIN: Pt = [NEXT - 60, 470];
@@ -538,45 +576,44 @@ const PAST: Pt = [NEXT - 44, 469.5];
 export const SKIN_VESSEL = route([[-60, 486], [120, 478], [300, 488], [480, 478], [640, 482], [860, 470], JOIN, PAST]);
 export const pastJoin = (points: Pt[]) => route([...points, PAST]);
 
-/** A block of skin: surface, outer layer, inner layer with vessels, and fat. */
-export const Skin = memo(function Skin({ paint, right = 800, fat = true }: { paint: Paint; right?: number; fat?: boolean }) {
-  const ridge = (y: number, deep: number, step: number) => {
-    let d = `M-60 ${y}`;
-    for (let x = -60; x < right; x += step) d += `C${x + step * 0.25} ${y + deep} ${x + step * 0.35} ${y + deep} ${x + step * 0.5} ${y}C${x + step * 0.65} ${y - deep * 0.35} ${x + step * 0.75} ${y - deep * 0.35} ${x + step} ${y}`;
-    return d;
-  };
+/** Fades tissue out at both sides, so it never ends in a hard edge. */
+export function Fade({ paint, name, from = -30, to = 830, children }: { paint: Paint; name: string; from?: number; to?: number; children: ReactNode }) {
   return (
     <g>
-      <path d={`M${right} 166L${right + 90} 84V640H${right}Z`} fill="#D9A596" />
-      <path d={`M${right} 166L${right + 90} 84V148L${right} 228Z`} fill="#CF957B" />
-      <path d={`M-60 166L30 84H${right + 90}L${right} 166Z`} fill={paint.url("skinTop")} />
-      <path d={`M-60 166H${right}V600H-60Z`} fill={paint.url("dermis")} />
-      {fat && (
-        <g>
-          <path d={`M-60 540H${right}V640H-60Z`} fill="#EBCF9F" />
-          {Array.from({ length: Math.ceil((right + 60) / 62) }, (_, i) => (
-            <g key={i}>
-              <ellipse cx={-30 + i * 62} cy={572 + (i % 2) * 9} rx="37" ry="30" fill={paint.url("fat")} stroke="#DDBE8A" strokeWidth="1.6" />
-              <ellipse cx={-2 + i * 62} cy={622 - (i % 3) * 5} rx="35" ry="27" fill={paint.url("fat")} stroke="#DDBE8A" strokeWidth="1.6" />
-            </g>
-          ))}
-        </g>
-      )}
-      <path d={`${ridge(226, 34, 74)}L${right} 166H-60Z`} fill={paint.url("epidermis")} />
-      <path d={ridge(226, 34, 74)} fill="none" stroke="#CE977F" strokeWidth="3" />
-      <path d={`M-60 180H${right}`} stroke="#F6DFD0" strokeWidth="9" opacity=".9" />
-      <path d={`M-60 166H${right}`} stroke="#D9AE97" strokeWidth="2" />
-      <g stroke="#DDA79A" strokeWidth="2" fill="none" opacity=".5" strokeLinecap="round">
-        {Array.from({ length: 26 }, (_, i) => {
-          const x = -40 + scatter(i, 2) * (right + 20), y = 290 + scatter(i, 6) * 170;
-          return <path key={i} d={`M${x} ${y}c14-8 26 6 42-3`} />;
-        })}
-      </g>
+      <linearGradient id={paint.id(`${name}-fade`)} gradientUnits="userSpaceOnUse" x1={from} x2={to} y1="0" y2="0">
+        <stop offset="0" stopColor="#fff" stopOpacity="0" />
+        <stop offset=".1" stopColor="#fff" />
+        <stop offset=".9" stopColor="#fff" />
+        <stop offset="1" stopColor="#fff" stopOpacity="0" />
+      </linearGradient>
+      <mask id={paint.id(`${name}-mask`)} maskUnits="userSpaceOnUse" x={from - 50} y="-200" width={to - from + 100} height="1100">
+        <rect x={from} y="-200" width={to - from} height="1100" fill={paint.url(`${name}-fade`)} />
+      </mask>
+      <g mask={paint.url(`${name}-mask`)}>{children}</g>
     </g>
   );
-});
+}
 
-export const Capillaries = memo(function Capillaries() {
-  const r = route(CAPILLARY);
-  return <Vessel d={r.d} w={19} cap="butt" />;
+/** Skin cut open and seen from the side: surface, outer layer, inner layer. */
+export const SURFACE = 190;
+export const Skin = memo(function Skin({ paint }: { paint: Paint }) {
+  const y = SURFACE;
+  let wave = `M-60 ${y + 74}`;
+  for (let x = -60; x < 900; x += 176) wave += `C${x + 34} ${y + 98} ${x + 54} ${y + 98} ${x + 88} ${y + 74}S${x + 142} ${y + 50} ${x + 176} ${y + 74}`;
+  return (
+    <Fade paint={paint} name="skin">
+      <rect x="-60" y={y} width="960" height="900" fill={paint.url("dermis")} />
+      <path d={`${wave}V${y}H-60Z`} fill={paint.url("epidermis")} />
+      <path d={wave} fill="none" stroke="#E98F73" strokeWidth="3" opacity=".8" />
+      <rect x="-60" y={y} width="960" height="13" fill="#FFF0DC" />
+      <path d={`M-60 ${y}H900`} stroke="#DFA883" strokeWidth="2" />
+      <path d={`M-40 ${y + 36}H900`} stroke="#EC9A7C" strokeWidth="8" strokeLinecap="round" strokeDasharray="44 28" opacity=".38" />
+      <g stroke="#EDA48E" strokeWidth="2.500" fill="none" opacity=".4" strokeLinecap="round">
+        {Array.from({ length: 16 }, (_, i) => {
+          const x = scatter(i, 2) * 780, at = y + 128 + scatter(i, 6) * 240;
+          return <path key={i} d={`M${x} ${at}c14-8 26 6 42-3`} />;
+        })}
+      </g>
+    </Fade>
+  );
 });

@@ -1,64 +1,42 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import type { MethodId } from "@/lib/content/ids";
+import type { ExplainerContent } from "@/lib/explainer/captions";
 import { CHOICE } from "@/lib/choice-style";
-import { AskHere } from "./ask/ask-here";
+import { AskPage } from "./ask/ask-here";
 import { useAsk } from "./ask/ask-provider";
-import { HeroComposition, type HeroObject } from "./hero-composition";
+import { ExplainerFigure } from "./explainer/explainer-figure";
+import { useExplainer } from "./explainer/use-explainer";
+import { HeroComposition } from "./hero-composition";
+import { Icon } from "./icons";
+import { Terms } from "./terms/terms";
 
-const INTENTS: { text: string; href: string; lit: HeroObject[] }[] = [
-  { text: "I’m considering birth control.", href: "/birth-controls?goal=considering", lit: ["pack", "ring", "iud"] },
-  { text: "I’m currently using birth control.", href: "/birth-controls?goal=using", lit: ["pack"] },
-  { text: "I want to compare my options.", href: "/compare", lit: ["ring", "iud"] },
-  { text: "I’m preparing for an appointment.", href: "/appointment", lit: ["iud"] },
-  { text: "I have a specific question.", href: "/search", lit: ["ring"] },
-  { text: "Other", href: "/explore", lit: ["pack", "ring", "iud"] },
+export type HomeMethod = { id: MethodId; title: string; summary: string; the: string; explainer: ExplainerContent };
+
+const INTENTS = [
+  { text: "I’m thinking about birth control", href: "/birth-controls?goal=considering" },
+  { text: "I use birth control now", href: "/birth-controls?goal=using" },
+  { text: "I want to compare two methods", href: "/compare" },
+  { text: "I have an appointment coming up", href: "/appointment" },
+  { text: "I have a question", href: "/search" },
+  { text: "Something else", href: "/explore" },
 ];
 
-/**
- * Copy, objects, choices. On wide screens the objects stay beside the reader
- * and become the picker's illustration. The buttons move only with the page.
- */
-export function HomeExperience() {
+/** A short invitation beside a real, playable example. Pick a method and both change together. */
+export function HomeExperience({ methods, isDraft }: { methods: HomeMethod[]; isDraft: boolean }) {
   const { open } = useAsk();
-  const [lit, setLit] = useState<HeroObject[] | null>(null);
-
   return (
-    <div className="overflow-x-clip lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)]">
-      <section className="px-[16px] pt-8 md:px-[24px] md:pt-14 lg:col-start-1 lg:flex lg:min-h-[calc(100dvh-var(--header-height)-7.5rem)] lg:flex-col lg:justify-center lg:pt-0 lg:pl-[max(24px,calc((100vw-1152px)/2))]">
-        <h1 className="font-display text-[min(3.5rem,15.5vw)] leading-[0.98] tracking-[-0.02em] md:text-[5rem] lg:text-[clamp(4.5rem,6.9vw,7rem)]">
-          Birth control, made&nbsp;clear.
-        </h1>
-        <p className="mt-4 max-w-[31rem] text-[1.0625rem] md:mt-7 md:text-xl md:leading-8">
-          See how each method works, compare the <span className="whitespace-nowrap">trade-offs</span> and ask questions as you go.
-        </p>
-        <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-1 md:mt-9">
-          <a href="#start" className="btn btn-primary">
-            Find my options
-          </a>
-          <Link href="/compare" className="link-action">
-            Compare methods
-          </Link>
-        </div>
-      </section>
-
-      <div className="px-[16px] pt-3 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:px-0">
-        <div className="mx-auto max-w-[34rem] lg:sticky lg:top-(--header-height) lg:flex lg:h-[calc(100dvh-var(--header-height))] lg:max-w-[52rem] lg:items-center lg:pr-[max(24px,calc((100vw-1300px)/2))]">
-          <HeroComposition lit={lit} />
-        </div>
-      </div>
-
-      <section
-        id="start"
-        aria-labelledby="start-title"
-        className="scroll-mt-(--header-height)! px-[16px] pt-7 pb-10 md:px-[24px] lg:col-start-1 lg:row-start-2 lg:flex lg:min-h-[calc(100dvh-var(--header-height))] lg:flex-col lg:justify-center lg:py-10 lg:pl-[max(24px,calc((100vw-1152px)/2))]"
-      >
-        <h2 id="start-title" className="title-display">
+    <div className="wrap">
+      <AskPage kind="other" methods={[]} back="Back to the page" />
+      {methods.length > 0 ? <Example methods={methods} isDraft={isDraft} /> : <Waiting />}
+      <section id="start" aria-labelledby="start-title" className="mt-12 border-t border-rule pt-8 md:mt-14">
+        <h2 id="start-title" className="title-section">
           What brings you here today?
         </h2>
-        <ul className="mt-6 flex flex-wrap gap-2.5 md:gap-3" onMouseLeave={() => setLit(null)}>
-          {INTENTS.map(({ text, href, lit: objects }) => (
+        <ul className="mt-4 flex flex-wrap gap-2.5">
+          {INTENTS.map(({ text, href }) => (
             <li key={text}>
               <Link
                 href={href}
@@ -66,24 +44,101 @@ export function HomeExperience() {
                 onClick={(e) => {
                   if (href !== "/search" || e.metaKey || e.ctrlKey || e.shiftKey) return;
                   e.preventDefault();
-                  open({ slotId: "home", trigger: e.currentTarget });
+                  open({ trigger: e.currentTarget });
                 }}
-                onMouseEnter={() => setLit(objects)} onFocus={() => setLit(objects)} onBlur={() => setLit(null)} className={CHOICE}>
+                className={CHOICE}
+              >
                 {text}
               </Link>
             </li>
           ))}
         </ul>
-        <AskHere id="home" topic={null} label="anything in Ova" className="mt-3 [&>button]:hidden" />
-        <div className="mt-6 flex flex-wrap gap-x-7">
-          <Link href="/birth-controls" className="link-action">
-            Browse all methods
+      </section>
+    </div>
+  );
+}
+
+const Title = () => (
+  <h1 className="font-heading text-[min(2.75rem,12vw)] leading-[1.02] font-medium tracking-[-0.035em] [word-spacing:.05em] md:text-[clamp(3rem,5.2vw,4.5rem)]">
+    Birth control, made&nbsp;clear.
+  </h1>
+);
+
+function Example({ methods, isDraft }: { methods: HomeMethod[]; isDraft: boolean }) {
+  const [id, setId] = useState<MethodId>(() => (methods.some((m) => m.id === "patch") ? "patch" : methods[0].id));
+  const method = methods.find((m) => m.id === id)!;
+  const all = useMemo(() => methods.map((m) => m.explainer), [methods]);
+  const player = useExplainer(all, methods.find((m) => m.id === "patch")?.explainer.id);
+  if (!player) return null;
+  const choose = (next: MethodId) => {
+    setId(next);
+    player.open(methods.find((m) => m.id === next)!.explainer.id);
+  };
+  return (
+    <div className="home-top" data-home-method={id}>
+      <div className="home-words">
+        <Title />
+        <p className="mt-3 text-[1.0625rem] md:text-xl md:leading-8">Pick a method and watch how it works.</p>
+        <label htmlFor="home-method" className="sr-only">
+          Method to watch
+        </label>
+        <div className="relative mt-3 md:hidden">
+          <select id="home-method" value={id} onChange={(e) => choose(e.target.value as MethodId)} className="min-h-[48px] w-full appearance-none rounded-full border-[1.5px] border-control bg-surface pr-11 pl-5 font-semibold text-primary">
+            {methods.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.title}
+              </option>
+            ))}
+          </select>
+          <Icon name="chevron" className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2" />
+        </div>
+        <div role="group" aria-label="Method to watch" className="mt-6 hidden flex-wrap gap-2 md:flex">
+          {methods.map((m) => (
+            <button key={m.id} type="button" aria-pressed={m.id === id} onClick={() => choose(m.id)} className={`min-h-[44px] rounded-full border-[1.5px] px-4 text-[0.9375rem] font-semibold transition-colors ${m.id === id ? "border-primary bg-primary text-white" : "border-control/60 text-primary hover:bg-selected"}`}>
+              {m.title}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="home-figure">
+        <ExplainerFigure player={player} kicker={isDraft ? "Example · Draft for clinical review" : "Example"} isDraft={isDraft} />
+      </div>
+      <div className="home-more" aria-live="polite" data-ask-method={id}>
+        <p className="max-w-[34rem]">
+          <span className="font-bold text-primary">{method.title}.</span> <Terms key={id} text={method.summary} />
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-x-7 gap-y-2">
+          <Link href={`/birth-controls/${id}`} className="btn btn-primary btn-big">
+            More about {method.the} <Icon name="arrow" />
           </Link>
-          <Link href="/birth-controls/emergency" className="link-action">
-            Emergency contraception
+          <Link href="/compare" className="link-action no-underline! hover:underline!">
+            Compare two methods
           </Link>
         </div>
-      </section>
+      </div>
+    </div>
+  );
+}
+
+/** For a build with no approved guides: the promise and the picture, and nothing that claims more. */
+function Waiting() {
+  return (
+    <div className="home-top">
+      <div className="home-words">
+        <Title />
+        <p className="mt-4 max-w-[31rem] text-[1.0625rem] md:text-xl md:leading-8">See how each method works, compare two side by side and ask questions as you go.</p>
+        <div className="mt-6 flex flex-wrap items-center gap-x-7 gap-y-2">
+          <Link href="/birth-controls" className="btn btn-primary btn-big">
+            See the methods <Icon name="arrow" />
+          </Link>
+          <Link href="/compare" className="link-action">
+            Compare two methods
+          </Link>
+        </div>
+      </div>
+      <div className="home-figure">
+        <HeroComposition />
+      </div>
     </div>
   );
 }

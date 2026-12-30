@@ -8,7 +8,7 @@ import { getMethod } from "@/lib/content/selectors";
 import { guidePath } from "@/lib/handoff/links";
 import type { Blocker } from "@/lib/handoff/release";
 import { SAMPLE, SAMPLE_URL } from "@/lib/handoff/sample";
-import { buildTakeHome } from "@/lib/handoff/take-home";
+import { buildTakeHome, type PlainGuides } from "@/lib/handoff/take-home";
 import { Icon } from "../icons";
 import { QrCode } from "./qr-code";
 import { TakeHomeGuide } from "./take-home-guide";
@@ -19,7 +19,7 @@ type Ready = { url: string; library: string; printPath: string };
 /** Local development only: the bundler drops this from a public build. */
 const canSample = process.env.NODE_ENV === "development";
 
-export function ClinicTakeHome({ library, ids }: { library: Library; ids: MethodId[] }) {
+export function ClinicTakeHome({ library, ids, plain }: { library: Library; ids: MethodId[]; plain: PlainGuides | null }) {
   const [reply, setReply] = useState<HandoffReply | "checking" | "failed">("checking");
   const [sample, setSample] = useState(false);
   const flight = useRef<AbortController | null>(null);
@@ -47,7 +47,7 @@ export function ClinicTakeHome({ library, ids }: { library: Library; ids: Method
     return () => flight.current?.abort();
   }, [check]);
 
-  const draft = useMemo(() => buildTakeHome(library, ids, null), [library, ids]);
+  const draft = useMemo(() => buildTakeHome(library, ids, null, plain), [library, ids, plain]);
   const ready = typeof reply === "object" ? readyFrom(reply, ids) : null;
   // Once allowed, the preview is the very guide the patient would open.
   const shown = sample ? SAMPLE : ready && typeof reply === "object" ? reply.guide : draft;

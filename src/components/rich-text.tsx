@@ -1,5 +1,5 @@
-import { Fragment } from "react";
 import { parseBlocks, parseInline, splitConditions, splitFrequency } from "@/lib/content/text";
+import { Terms } from "./terms/terms";
 
 export function Inline({ text }: { text: string }) {
   return parseInline(text).map((part, i) =>
@@ -8,7 +8,7 @@ export function Inline({ text }: { text: string }) {
         {part.text}
       </strong>
     ) : (
-      <Fragment key={i}>{part.text}</Fragment>
+      <Terms key={i} text={part.text} />
     ),
   );
 }
@@ -47,6 +47,8 @@ export function RichText({ markdown, className = "" }: { markdown: string; class
   );
 }
 
+const sentenceCase = (label: string) => label[0] + label.slice(1).toLowerCase();
+
 /** Warning bullets, with the source's own frequency label set apart. */
 export function WarningList({ markdown }: { markdown: string }) {
   const items = parseBlocks(markdown).flatMap((b) => (b.type === "list" ? b.items : [b.text]));
@@ -56,7 +58,7 @@ export function WarningList({ markdown }: { markdown: string }) {
         const { label, text } = splitFrequency(item);
         return (
           <li key={item}>
-            {label && <span className="font-semibold text-action">{label}: </span>}
+            {label && <span className="font-semibold text-action">{sentenceCase(label)}: </span>}
             <Inline text={text} />
           </li>
         );

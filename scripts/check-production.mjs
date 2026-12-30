@@ -14,7 +14,7 @@ if (!existsSync(DRAFT)) throw new Error(`${DRAFT} is needed as the list of phras
 
 // Long runs of plain characters survive HTML and JSON escaping unchanged.
 const phrases = new Set();
-(function collect(value) {
+function collect(value) {
   if (typeof value === "string") {
     for (const raw of value.split(/["'&<>\n\\*]/)) {
       const part = raw.trim();
@@ -22,11 +22,13 @@ const phrases = new Set();
       if (part.length >= 28 && part.includes(" ")) phrases.add(part);
     }
   } else if (value && typeof value === "object") Object.values(value).forEach(collect);
-})(JSON.parse(readFileSync(DRAFT, "utf8")));
-const CAPTIONS = "content/drafts/Ova-Explainer-Captions.json";
-if (existsSync(CAPTIONS)) for (const entry of Object.values(JSON.parse(readFileSync(CAPTIONS, "utf8")).entries)) [entry.description, ...Object.values(entry.steps).map((s) => s.caption), ...Object.values(entry.steps).map((s) => s.name).filter((n) => n.length > 15)].forEach((text) => phrases.add(text.split(/["'’]/)[0].trim()));
+}
+collect(JSON.parse(readFileSync(DRAFT, "utf8")));
+// The first captions, the plain-English layer, its narration scripts and comparisons.
+const EXTRA = ["Ova-Explainer-Captions.json", "Ova-Plain-English-Draft.json", "Ova-Plain-English.v1.json"].filter((f) => existsSync(`content/drafts/${f}`));
+for (const file of EXTRA) collect(JSON.parse(readFileSync(`content/drafts/${file}`, "utf8")));
 // Labels that exist only in the unreviewed drawings.
-for (const label of ["Stored in the muscle", "Sperm held back", "Fluid stays inside", "Implant under the skin", "Egg stays in the ovary"]) phrases.add(label);
+for (const label of ["Stored in the muscle", "Sperm held back", "Fluid stays inside", "Implant under the skin", "Egg stays here", "Only a little LH", "Dashed line: a usual period", "Works for years, with nothing to do each day"]) phrases.add(label);
 
 const list = [...phrases];
 const leaks = [];
@@ -35,6 +37,8 @@ const scan = (where, text) => {
   if (hit) leaks.push(`${where}: "${hit}"`);
 };
 
+const publicAudio = existsSync("public") ? readdirSync("public", { recursive: true }).filter((f) => /\.(mp3|m4a|ogg|wav)$/.test(String(f))) : [];
+for (const file of publicAudio) leaks.push(`public/${file}: narration may not be public before review`);
 const publicModels = existsSync("public") ? readdirSync("public", { recursive: true }).filter((f) => /\.(glb|gltf)$/.test(String(f))) : [];
 for (const file of publicModels) leaks.push(`public/${file}: 3D models may not be public before review`);
 
@@ -61,17 +65,19 @@ let files = 0;
       if (full !== path.join(".next", "dev")) walk(full);
     } else {
       files += 1;
+      if (/\.(mp3|m4a|ogg|wav)$/.test(entry.name)) leaks.push(`${full}: narration is in the build`);
       if (entry.name.endsWith(".glb")) leaks.push(`${full}: a draft model is in the build`);
       const text = readFileSync(full, "utf8");
       scan(full, text);
-      if (entry.name.endsWith(".nft.json") && text.includes("Ova-Content-Draft")) leaks.push(`${full}: lists the draft for deployment`);
+      if (entry.name.endsWith(".nft.json") && /Ova-(Content-Draft|Plain-English|Explainer-Captions)|drafts[\\/]+audio/.test(text)) leaks.push(`${full}: lists the draft for deployment`);
     }
   }
 })(".next");
 
 const ids = ["combined-pill", "patch", "ring", "mini-pill", "shot", "implant", "hormonal-iud", "copper-iud", "condoms", "emergency", "permanent"];
 const models = ["anatomy", "device-copper", "device-hormonal"].map((name) => `/draft-models/${name}.glb`);
-const routes = ["/", "/birth-controls", "/birth-controls?goal=using", "/compare", "/compare?a=copper-iud&b=hormonal-iud", "/anatomy", "/search", "/explore", "/appointment", "/clinical", "/take-home/sample", "/take-home/hormonal-iud--and--copper-iud", ...ids.map((id) => `/take-home/${id}`), "/content/drafts/Ova-Content-Draft.json", ...ids.map((id) => `/birth-controls/${id}`), ...models];
+const AUDIO = ["/draft-audio/patch.mp3", "/draft-audio/tracks.json", "/content/drafts/audio/patch.mp3"];
+const routes = ["/", "/birth-controls", "/birth-controls?goal=using", "/compare", "/compare?a=copper-iud&b=hormonal-iud", "/anatomy", "/search", "/explore", "/appointment", "/clinical", "/take-home/sample", "/take-home/hormonal-iud--and--copper-iud", ...ids.map((id) => `/take-home/${id}`), "/content/drafts/Ova-Content-Draft.json", ...ids.map((id) => `/birth-controls/${id}`), ...models, ...AUDIO, "/content/drafts/Ova-Plain-English.v1.json"];
 
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { stdio: "ignore", env: { ...process.env, OVA_ASK_MODE: "groq", GROQ_API_KEY: "not-a-real-key", OVA_PUBLIC_ORIGIN: "https://ova-release.example", OVA_VOICE_MODE: process.env.CHECK_VOICE_MODE ?? "groq" } });
 try {
@@ -85,6 +91,7 @@ try {
     for (const headers of [{}, { RSC: "1" }]) {
       const response = await fetch(base + route, { headers });
       scan(`${route} (${response.status})`, await response.text());
+      if (AUDIO.includes(route) && response.status !== 404) leaks.push(`${route}: draft narration was served (${response.status})`);
       if (route.endsWith(".glb") && response.status !== 404) leaks.push(`${route}: a draft model was served (${response.status})`);
       if (response.status >= 500) leaks.push(`${route}: returned ${response.status}`);
     }

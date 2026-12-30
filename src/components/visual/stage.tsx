@@ -127,6 +127,7 @@ export function Stage({
           <span
             aria-hidden="true"
             data-hotspot={s.id}
+            data-ask-object={s.name}
             onClick={() => onSelect(s.id)}
             className="absolute size-[48px] -translate-1/2 cursor-pointer rounded-full"
             style={{ left: percent(s.at.x), top: percent(s.at.y) }}
@@ -134,6 +135,7 @@ export function Stage({
           <button
             type="button"
             aria-pressed={s.on}
+            data-ask-object={s.name}
             onClick={() => onSelect(s.id)}
             className={`stage-label absolute min-h-[44px] -translate-1/2 rounded-full border-[1.5px] ${pill} leading-tight font-semibold whitespace-nowrap transition-colors ${s.on ? "border-action bg-action text-white" : "border-action/40 bg-surface text-action hover:border-action"}`}
             style={{ left: percent(s.label.x), top: percent(s.label.y) }}

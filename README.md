@@ -2,7 +2,7 @@
 
 Interactive birth control education for patients and clinicians.
 
-**Status:** local prototype, milestone 7. All educational content is an unreviewed draft and is visible only in local development.
+**Status:** local prototype, experience revision 09A. All educational content is an unreviewed draft and is visible only in local development.
 
 ## Run it locally
 
@@ -48,6 +48,8 @@ QR codes, copying and printing stay locked until a guide is approved and `OVA_PU
 | `npm run test:voice` | Optional. Makes one short computer-spoken clip and sends it to Groq. Uses no microphone. No other test calls Groq |
 | `npm run build` | Production build |
 | `npm run check:production` | Run after a build. No draft wording in the build output or in any response |
+| `npm run audit:content` | Compares the plain-English layer with the full guides. Prints counts, and writes a private report to `content/drafts/audit/` |
+| `npm run narration:sheet` | Lists missing recordings and writes a private reading sheet |
 | `npm run models` | Rebuild the 3D models, checking that each device fits the cavity |
 | `npm run test:release` | Builds the site with made-up approved guides, shares one, then withdraws it. Takes about 30 seconds and cleans up after itself |
 | `npm run test:e2e` | Browser journeys on desktop and phone. Run `npx playwright install chromium` once first |
@@ -77,8 +79,13 @@ QR codes, copying and printing stay locked until a guide is approved and `OVA_PU
 | `src/components/clinic/`, `src/app/clinical/` | Clinic mode |
 | `src/lib/handoff/`, `src/app/take-home/` | Take-home guides and the rules for sharing them |
 | `content/clinic-mode.md` | Demo script, limits, approval steps and pilot scorecard |
+| `content/revision-09a.md` | The experience revision: causes, changes, checks and what is left |
 | `content/design-review.md` | Phase 08: what changed, measurements, tests and demo script |
-| `content/review-queue.md` | Open clinical questions for Phase 09 |
+| `content/review-queue.md` | Open clinical questions |
+| `content/narration.md` | How to add recordings, and which are missing |
+| `src/lib/content/plain.ts`, `pairs.ts`, `terms.ts` | The plain-English layer, comparison stories and word matching |
+| `src/components/terms/` | Dotted words and their cards |
+| `src/components/compare/` | The comparison page |
 | `content/ask-ova.md` | How Ask Ova decides, review items and release blockers |
 | `scripts/models/` | Generator for the 3D teaching models |
 | `content/models.md` | Model provenance and clinical review notes |
@@ -90,11 +97,12 @@ QR codes, copying and printing stay locked until a guide is approved and `OVA_PU
 1. `src/lib/content/library.ts` is the only file that reads content. It is server-only, and it reads the draft only when `NODE_ENV` is `development`.
 2. Production reads `content/reviewed/library.json`. If that file exists but the library or any method is not approved, with a reviewer and a date, the build fails.
 3. `npm run check:production` searches the build output and live responses for phrases from the draft.
-4. Draft screens carry a "Draft · Not clinically reviewed" label.
+4. Draft screens carry a "Draft for clinical review" label.
+5. The plain-English layer, narration scripts and recordings follow the same rules. Production answers 404 for draft audio.
 
 The dev server shows drafts to anyone who can reach it. Do not expose it to the internet.
 
-Every guide, card, comparison and search result comes from the same records. Wording, ranges and qualifiers are shown as written. To change medical text, change the source with Keea, not the code.
+Every guide, card, comparison and search result comes from the same records. The professional guides are shown as written. The first layer is a separate plain-English draft that never edits them. To change medical text, change those files with Keea, not the code.
 
 ## How the illustrations respond
 
@@ -116,7 +124,7 @@ The 3D view is offered for the two IUDs and on the Anatomy page. It uses the sam
 
 Every guide has a short animation, and the Anatomy page has an example cycle. Each scene is a function of one clock, so the same moment always gives the same picture.
 
-- To preview captions, keep `content/drafts/Ova-Explainer-Captions.json` beside the draft guides. Without it, guides show the still diagrams.
+- To preview films, plain wording and comparisons, keep `content/drafts/Ova-Plain-English.v1.json` beside the draft guides. Without it, guides fall back to the professional wording and still diagrams.
 - Animations open paused. They pause off screen, in a hidden tab, and when a method, version or view changes.
 - `ExplainerAction` in `src/lib/explainer/actions.ts` is the vocabulary for outside callers.
 - Playback is slower under `npm run dev` than in a production build.

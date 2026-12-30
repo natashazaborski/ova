@@ -1,8 +1,8 @@
-# Clinical review queue for Phase 09
+# Clinical review queue
 
 Questions only a qualified reviewer can settle. Nothing here has been answered or approved, and no release setting has changed.
 
-**How to find an item.** "Step" is the step ID in `src/lib/explainer/registry.ts`. "Time" is seconds into the animation: drag the scrubber, or pick the step and pause. Source passages are named by guide section, not quoted, because the drafts must not be published. "Go deeper" on each animation shows the exact sentence.
+**How to find an item.** "Step" is the step ID in `src/lib/explainer/registry.ts`. Open **More options** (three dots) on the player and pick the part. Times in the older sections are from before 09A, so use the step. Source passages are named by guide section, not quoted, because the drafts must not be published. **Read the transcript**, also under More options, shows the exact sentence.
 
 ## Answer these first
 
@@ -12,6 +12,32 @@ Questions only a qualified reviewer can settle. Nothing here has been answered o
 | 2 | Copper IUD | "How it works" here and in the emergency guide, implantation | `copper-iud`, 10 to 14.6 s, `meet` | The guide says it may also stop implantation. The WHO pages checked describe effects on sperm and fertilization only. The animation leaves it out. Which is right? |
 | 3 | Emergency, copper IUD | "How it works" | `emergency.copper`, 4.4 to 9.8 s, `sperm` | The caption says copper harms sperm. In this guide, the sentence it cites speaks only of fertilization. The copper IUD guide does support it. Add a sentence here, or change the caption? |
 | 4 | Emergency, ulipristal | "How it works", delaying ovulation | `emergency.ulipristal`, 10 to 14.6 s, `limit` | "A pill cannot delay an egg that is already out" follows from how the pill works, but the guide does not say it. Confirm or replace. |
+
+## Changed in the experience revision (09A)
+
+**Phase 09's own audit was never run in this repository.** Only this queue existed. `npm run audit:content` now compares the plain-English layer with the full guides and writes a private report to `content/drafts/audit/plain-v1.md`: every changed passage beside its original, and the films, comparisons, handouts, answers and recordings that depend on it. It finds lines to look at. It cannot say a line is right.
+
+**All plain-English wording needs renewed review.** The full guides, the first captions and the supplied plain-English draft are unchanged.
+
+| # | Where | Time, step or field | Question |
+| --- | --- | --- | --- |
+| A1 | Pill, patch, ring, shot, implant films | `messenger`, `ovary` | **Corrected picture.** The dotted line that seemed to leave a mouth is gone, and so is the head. The pituitary gland sits in a labelled inset, touching a blood vessel that runs on to the ovary. One vessel stands in for the whole circulation. Is that fair? This replaces item 12 |
+| A2 | The same five, science versions | `usual`, `quiet` | New. An example with an LH rise, then one with the method and only a little LH. The line has no numbers. Is the shape fair? Is "the gland still sends out some hormones" right for each method? |
+| A3 | The same five | `outcome` | New. Sperm in a tube, and a dotted circle where an egg could have been. Clear, or too certain? |
+| A4 | Pill, patch, ring science versions | `ovary` | Says estrogen lowers FSH, so the egg does not fully grow. From "How it works" |
+| A5 | All five | `why` field, Ask Ova's answer to "Why doesn't the egg come out?" | New wording in three sentences. Check the qualifiers |
+| A6 | Mini pill | `use` field | Late windows of 3 and 24 hours, moved into plain words. Check there is no risk of misreading |
+| A7 | Shot | `use` field | Bone strength is one plain line that says to ask, "especially if you're a teen". The full warning stays under risks. Is the short line strong enough? |
+| A8 | Implant | `summary` and film | "Works for years". Canada's approval is for 3 years, shown separately. Is "years" acceptable first? |
+| A9 | Copper IUD | Word card for the uterine lining | Says copper can irritate the lining a little. The guide says "a mild local reaction" |
+| A10 | Emergency | `use` field | Three time limits together: 5 days, 7 days, and the 3-day label. Check the order and wording |
+| A11 | Comparison: pill and copper IUD | `periods` | Dashed drop for a usual period, with a smaller and a larger drop. The page says the size is not an amount. Is it still misleading? |
+| A12 | Comparisons between any two methods except emergency | One line per method and topic | 40 lines, each with a named source passage. Emergency contraception is never compared this way |
+| A13 | Combined pill and hormonal IUD comparison | `hormones` | One line was added to the supplied script, saying the IUD "mostly works inside your uterus" |
+| A14 | Word list | 27 words the guides do not define | Written for this revision, such as egg, fertilization, follicle, stroke and lupus. Listed in the audit report |
+| A15 | "How well does it work?" | All methods with a yearly figure | The figure is now also a sentence and, for whole numbers, 100 dots. "Fewer than 1 in 100" stands for figures under 1. The exact figure is under See the science |
+| A16 | Emergency warning signs | Every guide | The same sentence, shown as a list. No word was dropped. Is a list right for this? |
+| A17 | Risks and "Who should check first" | Every guide | **Left in the professional wording on purpose.** Hard words open a meaning. They need a plain version written with a clinician |
 
 ## New or changed in Phase 08
 
@@ -31,7 +57,7 @@ These drawings changed for clarity. The captions and guide text did not.
 | # | Method | Source passage | Time, step or mesh | Question |
 | --- | --- | --- | --- | --- |
 | 11 | Combined pill, patch, ring, shot | "How it works" | From the `brain` step | Mucus and lining effects are in the text but not the animation. Is showing the main effect only acceptable? |
-| 12 | Combined pill, patch, ring, shot, implant | "How it works" | `brain` step | The LH signal is drawn as a dotted route from the front of the face to the ovary. LH really travels in the blood. Is the symbol acceptable? |
+| 12 | Combined pill, patch, ring, shot, implant | "How it works" | `brain` step | **Replaced in 09A. See A1.** |
 | 13 | Combined pill, patch, ring, shot, implant | "Effect on your cycle" | `ovary` step | The egg stays put, with a dashed ring around it. Does this overstate certainty? Only the implant's caption says "in this example". |
 | 14 | Mini pill, norethindrone | "How it works" | 9.8 to 14.8 s, `ovary` | Two example cycles are shown side by side with no number. Could someone read this as half? |
 | 15 | Shot | "What happens in your body" | 1.4 to 5 s, `depot` | A three-part dial stands for months passing. Is three parts right for every product used here? |

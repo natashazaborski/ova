@@ -4,8 +4,8 @@ import type { MethodId } from "@/lib/content/ids";
 
 export type AskPageInfo = { kind: AskContext["page"]; methods: { id: MethodId; title: string }[]; /** "Back to comparison" */ back: string };
 
-/** A place in the page where an answer can appear. */
-export type AskSlot = { id: string; mount: HTMLElement; section: HTMLElement; methodId: MethodId | null; topic: AskContext["topic"]; label: string };
+/** The part of the page a question is about, read from the page itself. */
+export type AskPlace = { section: HTMLElement; methodId: MethodId | null; topic: AskContext["topic"] };
 
 /**
  * What an existing figure lets Ask Ova do. The figures keep their own state
@@ -27,4 +27,14 @@ export type AskFigure = {
   save: () => () => void;
 };
 
-export type OpenRequest = { slotId?: string; methodId?: MethodId | null; topic?: AskContext["topic"]; phrase?: string | null; variant?: string | null; trigger?: HTMLElement | null };
+export type OpenRequest = {
+  methodId?: MethodId | null;
+  topic?: AskContext["topic"];
+  phrase?: string | null;
+  variant?: string | null;
+  trigger?: HTMLElement | null;
+  /** Where on screen the words are, so the box can open beside them. */
+  anchor?: DOMRect | null;
+  /** Leaves the selected words selected, instead of moving to the input. */
+  keep?: boolean;
+};
