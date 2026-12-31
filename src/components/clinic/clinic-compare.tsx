@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { clinic } from "@/lib/client/clinic";
 import { buildComparison } from "@/lib/content/comparison";
+import type { Effects } from "@/lib/content/effectiveness";
 import type { MethodId } from "@/lib/content/ids";
 import type { Library } from "@/lib/content/schema";
 import { getMethod } from "@/lib/content/selectors";
@@ -14,8 +15,8 @@ import { MethodPicker } from "./clinic-start";
 /** What people ask about first comes first. */
 const ORDER = ["benefits", "trade-offs", "hormones", "typical-use", "long-term", "cycle", "sti", "know", "check", "what", "how"];
 
-export function ClinicCompare({ library, ids }: { library: Library; ids: MethodId[] }) {
-  const comparison = useMemo(() => (ids.length === 2 ? buildComparison(library, ids[0], ids[1]) : null), [library, ids]);
+export function ClinicCompare({ library, effects, ids }: { library: Library; effects: Effects; ids: MethodId[] }) {
+  const comparison = useMemo(() => (ids.length === 2 ? buildComparison(library, ids[0], ids[1], effects) : null), [library, effects, ids]);
   if (!comparison)
     return (
       <div className="clinic-page">

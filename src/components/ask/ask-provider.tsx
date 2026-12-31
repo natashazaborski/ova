@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { checkCare, type CareKind } from "@/lib/ask/care";
 import { parseCommand, resolveCommand, SUGGESTIBLE, type Doable, type Resolved, type SceneInfo } from "@/lib/ask/commands";
-import { MAX_QUESTION, TOPIC_IDS, type AskContext, type AskReply, type AskRequest, type AskStatus, type Choice, type Excerpt, type PageAction } from "@/lib/ask/types";
+import { MAX_HISTORY, MAX_QUESTION, TOPIC_IDS, type AskContext, type AskReply, type AskRequest, type AskStatus, type Choice, type Excerpt, type PageAction } from "@/lib/ask/types";
 import { isMethodId, type MethodId } from "@/lib/content/ids";
 import type { TermEntry } from "@/lib/content/plain";
 import type { TargetId } from "@/lib/visual/registry";
@@ -17,6 +17,8 @@ import type { AskFigure, AskPageInfo, AskPlace, OpenRequest } from "./ask-types"
 import { findRange, highlight } from "./find-text";
 import { DoubleClickAsk, SelectionAsk } from "./selection-ask";
 
+/** A question waiting for someone to say whether AI may answer it. It has gone nowhere. */
+export type Held = { question: string; change: Partial<AskContext> };
 export type Exchange = { id: number; question: string; reply: AskReply | null; care: CareKind | null };
 /** What the current answer has done to the page, and what it still can. */
 export type Shown = { figure: string | null; mark: string; done: boolean };
@@ -55,7 +57,9 @@ export function useAsk(): AskApi {
 const PLAIN: AskPageInfo = { kind: "other", methods: [], back: "Back to the page" };
 const EMPTY: AskContext = { page: "other", on: [], pair: [], methodId: null, variant: null, topic: null, phrase: null };
 /** Longer than the server allows Groq, so its own fallback arrives first. */
-const PATIENCE = 9000;
+const PATIENCE = 12_000;
+/** What was just said, for a follow-up. Care questions are never passed on. */
+const talkSoFar = (list: Exchange[]) => list.filter((e) => !e.care && e.reply).slice(-MAX_HISTORY).map((e) => ({ q: e.question, a: e.reply!.chat?.text ?? null }));
 
 const inView = (element: Element | null) => {
   if (!element?.checkVisibility()) return false;
@@ -99,6 +103,7 @@ export function AskProvider({ terms, children }: { terms: TermEntry[]; children:
   const before = useRef<{ scrollY: number; path: string; trigger: HTMLElement | null; restore: Map<string, () => void> } | null>(null);
   const flight = useRef<{ turn: number; abort: AbortController | null; methodId: MethodId | null; variant: string | null; question: string }>({ turn: 0, abort: null, methodId: null, variant: null, question: "" });
   const arriving = useRef<string[] | null>(null);
+  const asking = useRef<Promise<AskStatus | null> | null>(null);
 
   const [slot, setSlot] = useState<AskPlace | null>(null);
   const [anchor, setAnchor] = useState<{ rect: DOMRect | null; keep: boolean; count: number }>({ rect: null, keep: false, count: 0 });
@@ -111,19 +116,19 @@ export function AskProvider({ terms, children }: { terms: TermEntry[]; children:
   const [problem, setProblem] = useState<string | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
   const [status, setStatus] = useState<AskStatus | null>(null);
-  const [local, setLocal] = useState(false);
+  /** Whether AI may be used. Null until they choose, and forgotten with the page. */
+  const [consent, setConsent] = useState<boolean | null>(null);
+  const [held, setHeld] = useState<Held | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [level, setLevel] = useState<Level>(null);
-  /** The box was opened on something new, so the old answer steps aside. */
-  const [fresh, setFresh] = useState(false);
   const [undoable, setUndoable] = useState(0);
   const undos = useRef<Snapshot[]>([]);
   const [reader] = useState(pageReader);
 
   // Callbacks from the page need today's values without being rebuilt.
-  const now = useRef({ context, slot, opened, wide, status, local, shown, exchanges });
+  const now = useRef({ context, slot, opened, wide, status, consent, shown, exchanges });
   useEffect(() => {
-    now.current = { context, slot, opened, wide, status, local, shown, exchanges };
+    now.current = { context, slot, opened, wide, status, consent, shown, exchanges };
   });
   const setContext = useCallback((next: AskContext) => {
     now.current.context = next;
@@ -196,6 +201,19 @@ export function AskProvider({ terms, children }: { terms: TermEntry[]; children:
     });
   }, [drop, restore, clearMarks, reader, forget]);
 
+  /** Finds out which ways of answering exist here. It says nothing about the reader. */
+  const learn = useCallback(async (): Promise<AskStatus | null> => {
+    if (now.current.status) return now.current.status;
+    asking.current ??= fetch("/api/ask", { cache: "no-store" }).then((r) => (r.ok ? (r.json() as Promise<AskStatus>) : null)).catch(() => null);
+    const found = await asking.current;
+    asking.current = null;
+    if (found) {
+      now.current.status = found;
+      setStatus(found);
+    }
+    return found;
+  }, []);
+
   const open = useCallback((request: OpenRequest = {}) => {
     const info = page.current;
     const place = (request.phrase ? placeOf(request.trigger ?? null) : null) ?? nearest();
@@ -212,18 +230,12 @@ export function AskProvider({ terms, children }: { terms: TermEntry[]; children:
     }
     setProblem(null);
     setNotice(null);
-    // A new subject is a new question. The last answer moves to "Earlier".
-    if (request.phrase) setFresh(true);
     setAnchor(({ count }) => ({ rect: request.anchor ?? (request.phrase ? (request.trigger?.getBoundingClientRect() ?? null) : null), keep: Boolean(request.keep), count: count + 1 }));
     setInfo(info);
     setSlot(place);
     setOpened(true);
-    if (!now.current.status)
-      fetch("/api/ask", { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((s: AskStatus | null) => s && setStatus(s))
-        .catch(() => {});
-  }, [nearest, setContext]);
+    void learn();
+  }, [nearest, setContext, learn]);
 
   /** Scrolls so that something sits above the phone sheet, or in view. */
   const bring = useCallback((element: Element | Range) => {
@@ -322,7 +334,7 @@ export function AskProvider({ terms, children }: { terms: TermEntry[]; children:
   }, [figureInUse, reader]);
   /** Names what the words in the box would do, so the button can say it. */
   const preview = useCallback((text: string): Doable | null => {
-    const spoken = checkCare(text) ? null : parseCommand(text);
+    const spoken = checkCare(text, now.current.context.methodId) ? null : parseCommand(text);
     const found = spoken && resolve(spoken);
     return found?.state === "confirm" || found?.state === "run" ? found.act : null;
   }, [resolve]);
@@ -345,8 +357,10 @@ export function AskProvider({ terms, children }: { terms: TermEntry[]; children:
     if (reader.speaking) return reader.stop();
     const reply = now.current.exchanges.at(-1)?.reply;
     if (!reply) return;
-    const lines = document.querySelectorAll<HTMLElement>("[data-ask-panel] [data-ask-say]");
-    reader.read([...lines].map((el) => el.textContent ?? ""));
+    // The newest answer only, and what state it is in.
+    const newest = [...document.querySelectorAll("[data-ask-panel] [data-ask-answer]")].at(-1);
+    const lines = [...(newest?.querySelectorAll<HTMLElement>("[data-ask-say]") ?? [])].map((el) => el.textContent ?? "");
+    if (lines.length) reader.read([...lines, ...(reply.stage === "draft" ? ["Draft, not clinically reviewed."] : [])]);
   }, [reader]);
 
   const perform = useCallback((doable: Doable) => {
@@ -394,9 +408,12 @@ export function AskProvider({ terms, children }: { terms: TermEntry[]; children:
     setProblem(null);
     setNotice(null);
     // Care is decided here first. It needs no server, model or network.
-    const care = checkCare(text);
+    const care = checkCare(text, now.current.context.methodId);
     const spoken = care ? null : parseCommand(text);
-    const found = spoken && resolve(spoken);
+    const { exchanges: soFar, status: service, consent: agreedToAi } = now.current;
+    // A written answer is put another way by whoever wrote it. A quoted one is unfolded here.
+    const again = (spoken?.id === "simpler" || spoken?.id === "science") && Boolean(service?.groq) && agreedToAi === true && Boolean(soFar.at(-1)?.reply?.chat);
+    const found = spoken && !again && resolve(spoken);
     if (found) {
       setDraft("");
       return command(found, agreed);
@@ -409,7 +426,6 @@ export function AskProvider({ terms, children }: { terms: TermEntry[]; children:
     setContext(asked);
     setDraft("");
     setLevel(null);
-    setFresh(false);
     if (care) {
       restore();
       setExchanges((list) => [...list, { id: Date.now(), question: text, reply: null, care }]);
@@ -418,12 +434,20 @@ export function AskProvider({ terms, children }: { terms: TermEntry[]; children:
     const abort = new AbortController();
     const turn = flight.current.turn + 1;
     flight.current = { turn, abort, methodId: asked.methodId, variant: asked.variant, question: text };
+    setHeld(null);
     setPending(text);
+    // Nothing they typed leaves this page until they have said how it may be answered.
+    const known = await learn();
+    if (flight.current.turn !== turn) return;
+    if (known?.groq && now.current.consent === null) {
+      setPending(null);
+      return setHeld({ question: text, change });
+    }
+    const ai = Boolean(known?.groq) && now.current.consent === true;
     const patience = window.setTimeout(() => abort.abort(), PATIENCE);
     const path = window.location.pathname;
     try {
-      const { status: known, local: choseLocal } = now.current;
-      const body: AskRequest = { question: text, context: known?.groq && !choseLocal ? { ...asked, can: SUGGESTIBLE.filter((id) => ["run", "confirm", "choose"].includes(resolve({ id, part: null })?.state ?? "")) } : asked, mode: known?.groq && !choseLocal ? "groq" : "local" };
+      const body: AskRequest = { question: text, context: ai ? { ...asked, can: SUGGESTIBLE.filter((id) => ["run", "confirm", "choose"].includes(resolve({ id, part: null })?.state ?? "")) } : asked, mode: ai ? "groq" : "local", ...(earlier.length ? { history: talkSoFar(earlier) } : {}) };
       const response = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: abort.signal, cache: "no-store" });
       if (flight.current.turn !== turn || window.location.pathname !== path) return;
       if (!response.ok) throw new Error(String(response.status));
@@ -446,7 +470,15 @@ export function AskProvider({ terms, children }: { terms: TermEntry[]; children:
     } finally {
       window.clearTimeout(patience);
     }
-  }, [drop, restore, setContext, apply, reader, resolve, command]);
+  }, [drop, restore, setContext, apply, reader, resolve, command, learn]);
+  /** Their answer about AI. A question that was waiting is asked now, the way they chose. */
+  const decide = useCallback((yes: boolean) => {
+    now.current.consent = yes;
+    setConsent(yes);
+    const waiting = held;
+    setHeld(null);
+    if (waiting) void send(waiting.question, waiting.change);
+  }, [held, send]);
 
   const note = useCallback<AskApi["note"]>(({ methodId, variant = null }) => {
     picked.current = { methodId, variant };
@@ -466,12 +498,19 @@ export function AskProvider({ terms, children }: { terms: TermEntry[]; children:
   const setPage = useCallback((next: AskPageInfo) => {
     page.current = next;
     picked.current = { methodId: null, variant: null };
-    // Opened while the page was still getting ready, so it did not know where it was.
+    // Opened while the page was still getting ready, or the page now shows another method.
     const { opened: isOpen, context: at } = now.current;
-    if (isOpen && at.page === "other" && next.kind !== "other") {
-      const on = next.methods.map((m) => m.id);
+    const on = next.methods.map((m) => m.id);
+    if (isOpen && (at.page === "other" ? next.kind !== "other" : next.kind === at.page && on.join() !== at.on.join())) {
+      if (flight.current.abort && at.on.length) {
+        const { question } = flight.current;
+        drop();
+        setDraft(question);
+        setProblem("You picked something else, so that answer was dropped. Ask again for this one.");
+      }
+      setHeld(null);
       setInfo(next);
-      setContext({ ...at, page: next.kind, on, pair: on.length === 2 ? on : at.pair, methodId: on.length === 1 ? on[0] : null });
+      setContext({ ...at, page: next.kind, on, pair: on.length === 2 ? on : at.pair, methodId: on.length === 1 ? on[0] : null, variant: null, phrase: null });
     }
     // Arrived from a source link, so show the sentence it came from.
     const words = arriving.current;
@@ -488,7 +527,7 @@ export function AskProvider({ terms, children }: { terms: TermEntry[]; children:
     return () => {
       if (page.current === next) page.current = PLAIN;
     };
-  }, [bring, setContext]);
+  }, [bring, setContext, drop]);
   const addFigure = useCallback((next: AskFigure) => {
     figures.current.set(next.key, next);
     return () => void (figures.current.get(next.key) === next && figures.current.delete(next.key));
@@ -521,7 +560,9 @@ export function AskProvider({ terms, children }: { terms: TermEntry[]; children:
     };
   }, [reader]);
   useEffect(() => {
-    document.documentElement.toggleAttribute("data-ask-sheet", opened && !wide);
+    const page = document.documentElement;
+    page.toggleAttribute("data-ask-sheet", opened && !wide);
+    return () => page.removeAttribute("data-ask-sheet");
   }, [opened, wide]);
 
   const act = useCallback((action: PageAction, how: "show" | "play" | "solid") => {
@@ -584,10 +625,11 @@ export function AskProvider({ terms, children }: { terms: TermEntry[]; children:
     restore();
     forget();
     setExchanges([]);
+    setHeld(null);
     setProblem(null);
     setDraft("");
     const { context: at } = now.current;
-    setContext({ ...at, methodId: at.on.length === 1 ? at.on[0] : null, variant: null, topic: null, phrase: null, pair: at.on.length === 2 ? at.on : [] });
+    setContext({ ...at, methodId: at.on.length === 1 ? at.on[0] : null, variant: null, topic: null, phrase: null, last: undefined, pair: at.on.length === 2 ? at.on : [] });
   }, [drop, restore, setContext, reader, forget]);
   const wipe = useCallback(() => {
     close("leave");
@@ -595,14 +637,15 @@ export function AskProvider({ terms, children }: { terms: TermEntry[]; children:
     clearMarks();
     setExchanges([]);
     setDraft("");
-    setLocal(false);
+    setHeld(null);
+    setConsent(null);
     setContext(EMPTY);
     picked.current = { methodId: null, variant: null };
     arriving.current = null;
   }, [close, forget, clearMarks, setContext]);
   const widen = useCallback(() => {
     const { context: at } = now.current;
-    setContext({ ...at, methodId: at.on.length === 1 ? at.on[0] : null, variant: null, topic: null, phrase: null });
+    setContext({ ...at, methodId: at.on.length === 1 ? at.on[0] : null, variant: null, topic: null, phrase: null, last: undefined });
   }, [setContext]);
   const choose = useCallback((choice: Choice, question: string) => void send(choice.question ?? question, choice.context), [send]);
 
@@ -644,7 +687,7 @@ export function AskProvider({ terms, children }: { terms: TermEntry[]; children:
           <AskPanel
             place={wide ? "floating" : "sheet"}
             page={info}
-            {...{ anchor, fresh, context, exchanges, draft, setDraft, pending, problem, shown, status, local, setLocal, send, close, act, source, can, clear, widen, choose, notice, level, setLevel, undoable, undo, perform, preview, reader, readAloud, setContext }}
+            {...{ anchor, held, consent, decide, context, exchanges, draft, setDraft, pending, problem, shown, status, send, close, act, source, can, clear, widen, choose, notice, level, setLevel, undoable, undo, perform, preview, reader, readAloud, setContext }}
           />
         )}
       </TermsProvider>

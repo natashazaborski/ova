@@ -7,7 +7,9 @@ export default defineConfig({
   workers: 1,
   timeout: 120_000,
   expect: { timeout: 10_000 },
-  use: { baseURL: "http://localhost:3000", trace: "retain-on-failure",
+  use: { baseURL: "http://localhost:3000",
+    // Recording slows a busy laptop enough to fail timing tests. Ask for it with TRACE=1.
+    trace: process.env.TRACE ? "retain-on-failure" : "off",
     // Software WebGL, so 3D is really drawn on machines without a GPU.
     launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] },
   },

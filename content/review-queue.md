@@ -4,6 +4,30 @@ Questions only a qualified reviewer can settle. Nothing here has been answered o
 
 **How to find an item.** "Step" is the step ID in `src/lib/explainer/registry.ts`. Open **More options** (three dots) on the player and pick the part. Times in the older sections are from before 09A, so use the step. Source passages are named by guide section, not quoted, because the drafts must not be published. **Read the transcript**, also under More options, shows the exact sentence.
 
+## Start with the evidence packet
+
+`content/drafts/review/Review-Summary.md` now lists the decisions that matter most, with sources and suggested wording (private, see `content/clinical-review.md`). It answers part of this queue: items 1 to 4 below have evidence attached there as E52, E126, E19 and E16. **None of it is approved.**
+
+New since then:
+
+| # | Where | Question |
+| --- | --- | --- |
+| B1 | `content/drafts/Ova-Facts.v1.json` | 210 short facts that Groq may reword for readers. Each names its source. Are they true, and is anything missing? |
+| B2 | Answers written by Groq | Read the answers in `content/drafts/ova10/Ova-10-Report.md`. Each has boxes for plain, true, and whether the picture teaches it |
+| B3 | `src/lib/ask/write.ts`, `WRONG` | A list of mistakes to refuse. What other wrong ideas do you hear in clinic? |
+| B4 | `src/lib/ask/care.ts` | New: taking out an IUD or implant at home goes to care. "I feel fine" and "what if" do not raise the alarm. Is that right? |
+
+Added in revision 10A:
+
+| # | Where | Question |
+| --- | --- | --- |
+| C1 | `content/drafts/review/Effectiveness-Decisions.md` | 18 figures are now shown large on the first screen. Six have a published source that disagrees, such as 93% here and 91% on MyHealth Alberta for the patch. Which should Ova use in Canada? |
+| C2 | Hormonal IUD | The draft says 0.1 to 0.4 in 100, as CDC does. The World Health Organization says 0.7. Which? |
+| C3 | The words under "What does using it correctly mean?" | New for each method, from product labels. Are they right and complete? |
+| C4 | `patch.late` in `content/drafts/Ova-Facts.v1.json` | New. The Evra label's rules for a patch changed late, answered word for word |
+| C5 | `src/lib/ask/figures.ts` | The fixed sentences for figures, such as "It can't tell you the chance for one time." |
+| C6 | The recordings | Computer-made. Nobody has listened to them all. Please check the drug names, and that the tone is kind |
+
 ## Answer these first
 
 | # | Method | Source passage | Time, step or mesh | Question |

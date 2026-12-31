@@ -1,0 +1,12 @@
+export type Item = { id: string; kind: string; method: string; text: string; fp: string; uses: string[]; sources?: string[]; evidence?: string };
+type Raw = { key: string; id?: string; scope?: string; kind: string; method: string; text: string; uses?: string[]; sources?: string[] };
+type Sources = Record<string, string>;
+export type Changes = Record<"added" | "changed" | "removed" | "remapped" | "movedSources" | "sourced" | "downstream" | "looks", string[]>;
+export function assignIds(raw: Raw[], ledger?: object): { items: Item[]; ledger: object };
+export function dependents(items: Item[], ids: string[]): string[];
+export function compareRuns(before: { items: Item[]; sources?: Sources }, items: Item[], sources?: Sources): Changes;
+export function isQuiet(changes: Changes): boolean;
+export function basis(item: Item, items: Item[], sources?: Sources): string;
+export function approvalOf(item: Item, items: Item[], decisions?: Record<string, object>, sources?: Sources): string;
+export function toCsv(rows: string[][]): string;
+export function fromCsv(text: string): string[][];

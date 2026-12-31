@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-// `npm run test:groq` and `npm run test:voice` are the only things that call Groq.
+// `npm run test:voice` and `npm run test:ova:live` are the only things that call Groq.
 export default defineConfig(({ mode }) => ({
   resolve: {
     alias: {
@@ -10,5 +10,5 @@ export default defineConfig(({ mode }) => ({
       "server-only": fileURLToPath(new URL("./tests/unit/server-only.ts", import.meta.url)),
     },
   },
-  test: { include: [mode === "live" ? "tests/live/groq.test.ts" : mode === "release" ? "tests/release/**/*.test.ts" : mode === "live-voice" ? "tests/live/voice.test.ts" : "tests/unit/**/*.test.ts"] },
+  test: { include: [mode === "release" ? "tests/release/**/*.test.ts" : mode === "live-voice" ? "tests/live/voice.test.ts" : mode === "live-ova" ? (process.env.PROBE ? "tests/live/probe10a.test.ts" : "tests/live/ova.test.ts") : mode === "ova" ? "tests/ova/**/*.test.ts" : "tests/unit/**/*.test.ts"] },
 }));

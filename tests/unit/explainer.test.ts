@@ -7,7 +7,7 @@ import { AXIS, BLOOD, LH_ROUTE } from "@/components/explainer/kit";
 import { pairStory } from "@/lib/content/pairs";
 import { plainBlockers, plainSchema } from "@/lib/content/plain";
 import { resolveAll } from "@/lib/explainer/captions";
-import { readCues } from "@/lib/explainer/tracks";
+import { readCues, trackFor, tracksSchema } from "@/lib/explainer/tracks";
 import { ExplainerClock, runningClock } from "@/lib/explainer/clock";
 import { camera, route, tweenPath } from "@/lib/explainer/motion";
 import { EXPLAINERS, explainersFor } from "@/lib/explainer/registry";
@@ -300,6 +300,22 @@ describe.skipIf(!existsSync(LIBRARY) || !existsSync(PLAIN))("the plain-English l
   });
 });
 
+describe("which recording may play", () => {
+  const hash = "a".repeat(64), take = { file: "patch.af-heart.abc.wav", narrator: "Fixture", permission: "Fixture", voice: "af_heart", speed: 0.96, model: "m", language: "en", revision: "abc", duration: 9, sha256: hash, heardBy: null as string | null, heardAt: null as string | null, script: hash, cues: [{ step: "a", start: 0, end: 9 }] };
+  const list = (more: object = {}) => tracksSchema.parse({ schemaVersion: 2, scriptVersion: "1", tracks: { patch: { ...take, ...more } } }), there = () => true;
+  it("lets a reviewer hear one nobody has checked, and never the public", () => {
+    expect(trackFor(list(), "patch", hash, there, false)).toMatchObject({ heard: false, computer: true });
+    expect(trackFor(list(), "patch", hash, there, true)).toBeNull();
+    expect(trackFor(list({ heardBy: "Fixture", heardAt: "2026-01-01" }), "patch", hash, there, true)).toMatchObject({ heard: true });
+  });
+  it("silences one whose words have changed, whose file is gone, or that was never made", () => {
+    expect(trackFor(list(), "patch", "b".repeat(64), there, false)).toBeNull();
+    expect(trackFor(list(), "patch", hash, () => false, false)).toBeNull();
+    expect(trackFor(list(), "ring", hash, there, false)).toBeNull();
+    expect(trackFor(null, "patch", hash, there, false)).toBeNull();
+  });
+});
+
 describe("recorded sound", () => {
   /** A pretend recording that moves with the same hand-driven time. */
   function setup({ refuses = false } = {}) {
@@ -343,7 +359,6 @@ describe("recorded sound", () => {
   });
   it("holds while the voice is not ready, tells it once, and lets go when turned off", async () => {
     const { clock, run, voice, leave } = setup();
-    clock.setLoop(true);
     clock.play();
     await run(1);
     const at = clock.time;
@@ -356,7 +371,25 @@ describe("recorded sound", () => {
     await run(0.3);
     expect([clock.playing, clock.time]).toEqual([false, 20]);
     leave();
-    expect([clock.once, clock.follow]).toEqual([false, null]);
+    expect(clock.follow).toBeNull();
+  });
+  it("tells it again from the start, with its sound, when someone picks Repeat", async () => {
+    const { clock, run, voice } = setup();
+    clock.setLoop(true);
+    clock.play();
+    await run(1);
+    voice.currentTime = 20;
+    voice.ended = true;
+    await run(1.5);
+    // The usual rest and fade come first, in silence.
+    expect(clock.time).toBeGreaterThan(20);
+    voice.ended = false;
+    voice.currentTime = 0;
+    await run(2.2);
+    expect(clock.playing).toBe(true);
+    expect(clock.time).toBeLessThan(2);
+    expect(voice.currentTime).toBeLessThan(2);
+    clock.pause();
   });
   it("carries on in silence when a recording will not play, and says so", async () => {
     const { clock, run, failures } = setup({ refuses: true });

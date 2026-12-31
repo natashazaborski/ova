@@ -14,7 +14,7 @@ const item = (key: string, title: string, other: string): TakeHomeMethod => ({
   benefits: ["Sample benefit one", "Sample benefit two, with a longer line that wraps onto a second row when printed"],
   tradeoffs: ["Sample trade-off one", `Not the same as a ${other.toLowerCase()}`],
   cycle: "Sample line",
-  measures: [{ label: null, value: "3 to 4" }],
+  effects: null, measures: [{ label: null, value: "3 to 4" }],
   longTerm: [],
   warnings: "- COMMON: sample note, about 1 in 10.\n- RARE: another sample note, about 1 in 1,000.",
   check: "**Check first if you:** are testing a printer; are testing a camera; or are testing a phone screen.",

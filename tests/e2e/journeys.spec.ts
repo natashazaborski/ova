@@ -58,7 +58,8 @@ test("the order picked changes nothing, and each scripted film tells every part 
     await more(page);
     await control(page, "Faster").click();
     const seen: string[] = [], { duration } = await clock(page);
-    expect(duration).toBeGreaterThanOrEqual(35);
+    // As long as its recording, or a calm reading pace without one.
+    expect(duration).toBeGreaterThanOrEqual(25);
     expect(duration).toBeLessThanOrEqual(60);
     await control(page, "Play").click();
     // Watched all the way through, in order, and only once.
@@ -96,8 +97,8 @@ test("safety, results and STI lines are open for every pair, and the rest is one
   await expect(page.locator("#compare-help")).toContainText("chest pain");
   for (const row of ["know", "check", "typical-use", "sti"]) await expect(page.locator(`[data-row="${row}"]`)).toBeVisible();
   const numbers = page.locator('[data-row="typical-use"]');
-  await expect(numbers.getByRole("listitem").filter({ hasText: "External" })).toContainText("13");
-  await expect(numbers.getByRole("listitem").filter({ hasText: "Internal" })).toContainText("21");
+  await expect(numbers).toContainText(/External condoms\s*With typical use\s*87%[\s\S]*about 13 in 100 people[\s\S]*Internal condoms\s*With typical use\s*79%[\s\S]*about 21 in 100 people/);
+  await expect(numbers).toContainText("99.2%");
   await expect(page.locator('[data-row="how"]')).toBeHidden();
   await page.getByRole("button", { name: /^See the science/ }).click();
   await expect(page.locator('[data-row="how"]')).toBeVisible();
@@ -197,18 +198,18 @@ test("the science switch opens the full guide's own words, once, for the whole p
   await expect(page.locator(".guide-points")).not.toContainText(/liver/i);
 });
 
-test("choosing a method on the home page changes the words and the film together", async ({ page, isMobile }) => {
+test("choosing a method on the home page changes the words and the film together", async ({ page }) => {
   await open(page, "/");
-  await expect(player(page)).toContainText("Example");
+  await expect(page.locator(".home-kicker")).toContainText("example");
   await expect(player(page)).toHaveAttribute("data-explainer", "patch");
-  if (isMobile) await page.getByLabel("Method to watch").first().selectOption("copper-iud");
-  else await page.getByRole("button", { name: "The copper IUD", exact: true }).click();
+  await page.getByRole("button", { name: "Change method" }).click();
+  await page.getByRole("option", { name: "The copper IUD" }).click();
   await expect(player(page)).toHaveAttribute("data-explainer", "copper-iud");
-  await expect(page.locator(".home-more")).toContainText("A small device with copper on it.");
+  await expect(page.locator(".home-words")).toContainText("A small device with copper on it.");
   expect(await clock(page)).toMatchObject({ time: 0, playing: false });
   await control(page, "Play").click();
   await expect.poll(async () => (await clock(page)).time).toBeGreaterThan(0.5);
-  await page.getByRole("link", { name: "More about the copper IUD" }).click();
+  await page.getByRole("link", { name: "Go deeper: the full guide to the copper IUD" }).click();
   await expect(page).toHaveURL(/copper-iud$/);
 });
 

@@ -4,12 +4,20 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { cache } from "react";
 import { resolveExplainersFor, type Captions } from "../explainer/captions";
-import { tracksSchema, type Track, type Tracks } from "../explainer/tracks";
+import { trackFor, tracksSchema, type Track, type Tracks } from "../explainer/tracks";
+import { factsBlockers, factsLeft, factsSchema, type Facts } from "../ask/facts";
+import { numbersBlockers, numbersLeft, numbersSchema, type Numbers } from "./effectiveness";
 import type { MethodId } from "./ids";
 import { plainBlockers, plainSchema, type Plain } from "./plain";
-import { ContentError, parseLibrary, releaseBlockers, type Library } from "./schema";
+import { ContentError, parseLibrary, releaseBlockers, withdrawnSchema, withoutWithdrawn, type Library, type Withdrawn } from "./schema";
 
 export type LoadedLibrary = { stage: "draft" | "reviewed"; library: Library };
+
+/** Read fresh each time. A file that cannot be understood stops the site, because it may name something unsafe. */
+export function getWithdrawn(): Withdrawn | null {
+  const file = path.join(process.cwd(), "content", "reviewed", "withdrawn.json");
+  return existsSync(file) ? withdrawnSchema.parse(JSON.parse(readFileSync(file, "utf8"))) : null;
+}
 
 function readReviewed(): LoadedLibrary | null {
   const file = path.join(process.cwd(), "content", "reviewed", "library.json");
@@ -18,7 +26,7 @@ function readReviewed(): LoadedLibrary | null {
   const blockers = releaseBlockers(library);
   // Failing loudly here fails the build, so unapproved text cannot ship.
   if (blockers.length > 0) throw new ContentError("content/reviewed/library.json", blockers);
-  return { stage: "reviewed", library };
+  return { stage: "reviewed", library: withoutWithdrawn(library, getWithdrawn()) };
 }
 
 /**
@@ -59,6 +67,38 @@ export const getPlain = cache((): Plain | null => {
   return plain;
 });
 
+/** What Ask Ova may put in its own words. Held to the same bar as the guides. */
+export const getFacts = cache((): Facts | null => {
+  if (process.env.NODE_ENV === "development") {
+    const file = draftFile("Ova-Facts.v1.json");
+    if (existsSync(file)) return factsSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+  }
+  const file = path.join(process.cwd(), "content", "reviewed", "facts.json");
+  if (!existsSync(file)) return null;
+  const facts = factsSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+  const blockers = factsBlockers(facts);
+  if (blockers.length > 0) throw new ContentError("content/reviewed/facts.json", blockers);
+  return factsLeft(facts, getWithdrawn());
+});
+
+/** How well each method works. Held to the same bar as the guides, figure by figure. */
+export const getNumbers = cache((): Numbers | null => {
+  if (process.env.NODE_ENV === "development") {
+    const file = draftFile("Ova-Effectiveness.v1.json");
+    if (existsSync(file)) return numbersSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+  }
+  return getReviewedNumbers();
+});
+/** Approved figures only, even in development. For anything handed to a patient. */
+export const getReviewedNumbers = cache((): Numbers | null => {
+  const file = path.join(process.cwd(), "content", "reviewed", "effectiveness.json");
+  if (!existsSync(file)) return null;
+  const numbers = numbersSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+  const blockers = numbersBlockers(numbers);
+  if (blockers.length > 0) throw new ContentError("content/reviewed/effectiveness.json", blockers);
+  return numbersLeft(numbers, getWithdrawn());
+});
+
 /** Captions for the animations. They ship with the plain layer, or not at all. */
 export const getExplainerCaptions = cache((): Captions | null => (process.env.NODE_ENV === "development" ? (getPlain()?.captions ?? null) : null));
 
@@ -69,12 +109,7 @@ const getTracks = cache((): Tracks | null => {
   return existsSync(file) ? tracksSchema.parse(JSON.parse(readFileSync(file, "utf8"))) : null;
 });
 export const scriptHash = (lines: string[]) => createHash("sha256").update(lines.join("\n")).digest("hex");
-export function findTrack(id: string, script: string[]): Track | null {
-  const track = getTracks()?.tracks[id];
-  // A take nobody has listened to, or one that says something else, stays silent.
-  if (!track?.heardBy || track.script !== scriptHash(script) || !existsSync(draftFile("audio", track.file))) return null;
-  return { src: `/draft-audio/${track.file}`, cues: track.cues };
-}
+export const findTrack = (id: string, script: string[]): Track | null => trackFor(getTracks(), id, scriptHash(script), (file) => existsSync(draftFile("audio", file)), process.env.NODE_ENV !== "development");
 
 /** One method's animations, ready for the page. */
 export const getExplainers = (methodId: MethodId | "cycle", library: Library) => resolveExplainersFor(methodId, getExplainerCaptions(), library, findTrack);

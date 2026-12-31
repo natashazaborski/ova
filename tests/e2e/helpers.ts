@@ -3,7 +3,14 @@ import { expect, type Page } from "@playwright/test";
 export const player = (page: Page) => page.locator(".explainer:visible");
 export const picture = (page: Page) => player(page).locator("svg[data-scene]");
 export const panel = (page: Page) => page.locator("[data-ask-panel]");
-export const answer = (page: Page) => page.locator("[data-ask-answer]");
+/** The newest answer. Earlier ones stay in the conversation above it. */
+export const answer = (page: Page) => page.locator("[data-ask-answer]").last();
+/** Opens the menu, then picks from it. */
+export async function menu(page: Page, name: string | RegExp) {
+  await panel(page).getByRole("button", { name: "Chat options" }).click();
+  await panel(page).locator("[data-ask-menu]").getByRole(name === "Use AI" ? "switch" : "button", { name }).click();
+}
+export const source = (page: Page) => answer(page).getByRole("button", { name: "Source" }).click();
 export const card = (page: Page) => page.locator("[data-term-card]");
 type Clock = { time: number; playing: boolean; rate: number; duration: number; seek: (t: number) => void };
 const held = (page: Page) => page.evaluate(() => (({ time, playing, rate, duration }) => ({ time, playing, rate, duration }))((window as unknown as { ovaExplainer: Clock }).ovaExplainer));

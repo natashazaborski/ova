@@ -35,8 +35,23 @@ export const TOPIC_IDS = Object.keys(TOPICS) as [TopicId, ...TopicId[]];
 /** Thirty seconds of speech fits. */
 export const MAX_QUESTION = 500;
 export const MAX_PHRASE = 200;
+/** Longer than any answer Ova gives. */
+export const MAX_ANSWER = 900;
+/** How far back a conversation is remembered. */
+export const MAX_HISTORY = 4;
 
 const method = z.enum(METHOD_IDS);
+
+/** What the last answer was about, in names only. It lasts as long as the open page. */
+const lastSchema = z.strictObject({
+  methods: z.array(method).max(2),
+  basis: z.enum(["typical", "correct"]).nullable(),
+  form: z.enum(["percent", "people"]).nullable(),
+  /** What it rested on. */
+  facts: z.array(z.string().max(80)).max(8),
+  depth: z.enum(["simple", "science"]),
+});
+export type Last = z.infer<typeof lastSchema>;
 
 export const contextSchema = z.strictObject({
   page: z.enum(["guide", "compare", "anatomy", "other"]),
@@ -50,6 +65,7 @@ export const contextSchema = z.strictObject({
   topic: z.enum(TOPIC_IDS).nullable(),
   /** Text the visitor selected, or the name of a part they picked. */
   phrase: z.string().max(MAX_PHRASE).nullable(),
+  last: lastSchema.optional(),
   /** Picture commands that would work now, for a model to suggest from. */
   can: z.array(z.enum(SUGGESTIBLE)).max(SUGGESTIBLE.length).optional(),
 });
@@ -59,6 +75,8 @@ export const askRequestSchema = z.strictObject({
   question: z.string().trim().min(1).max(MAX_QUESTION),
   context: contextSchema,
   mode: z.enum(["local", "groq"]),
+  /** What was just said, oldest first. Held by the page only. Answers quoted from a guide are left out. */
+  history: z.array(z.strictObject({ q: z.string().max(MAX_QUESTION), a: z.string().max(MAX_ANSWER).nullable() })).max(MAX_HISTORY).optional(),
 });
 export type AskRequest = z.infer<typeof askRequestSchema>;
 
@@ -112,7 +130,7 @@ export type AskReply = {
   command: Suggestible | null;
   /** Set when the question is about someone's own body or choices. */
   care: CareKind | null;
-  /** Which service chose the passages. The words always come from Ova. */
+  /** "groq" wrote it from Ova's facts, and it passed the checks. "local" quotes Ova. */
   via: "local" | "groq";
   /** Groq was asked but could not help, so this is the local answer. */
   fellBack: boolean;
@@ -120,6 +138,8 @@ export type AskReply = {
   /** Names the subject: "Patch · How it works". */
   about: string;
   message: string | null;
+  /** A written answer, in a conversation. Null when Ova quotes itself. */
+  chat: { text: string; /** Questions to offer next. */ next: string[]; /** Thanks or hello, so it needs no source. */ small: boolean } | null;
   excerpts: Excerpt[];
   deeper: Excerpt[];
   /** Open the extra detail straight away. */

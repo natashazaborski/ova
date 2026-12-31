@@ -2,7 +2,7 @@
 
 Interactive birth control education for patients and clinicians.
 
-**Status:** local prototype, experience revision 09A. All educational content is an unreviewed draft and is visible only in local development.
+**Status:** private clinician-review build, revision 10A. All educational content is an unreviewed draft and is visible only in local development.
 
 ## Run it locally
 
@@ -15,7 +15,7 @@ npm run dev
 
 Open <http://localhost:3000>. No API keys or outside services are needed.
 
-Ask Ova searches the library by default. To let Groq choose the passages, copy `.env.example` to `.env.local`, set `OVA_ASK_MODE=groq` and `GROQ_API_KEY`, save the file as **UTF-8**, and restart. Next ignores a UTF-16 file without saying so, so `npm run dev` prints a warning if it sees one.
+Ask Ova answers from its own library by default. To let Groq hold the conversation (visitors are asked first), copy `.env.example` to `.env.local`, set `OVA_ASK_MODE=groq` and `GROQ_API_KEY`, and restart. `npm run dev` also reads a file that Windows saved as UTF-16, which Next alone would ignore.
 
 To see the guides, place the draft at `content/drafts/Ova-Content-Draft.json`. Git ignores that folder. Without the file, the site runs and shows its "not published yet" pages.
 
@@ -44,12 +44,19 @@ QR codes, copying and printing stay locked until a guide is approved and `OVA_PU
 | `npm run lint` | Code style and common mistakes |
 | `npm run typecheck` | Types, including routes |
 | `npm test` | Content validation, comparison rules, search and selection logic |
-| `npm run test:groq` | Optional. Sends six made-up questions to Groq with your key. Typed text only |
-| `npm run test:voice` | Optional. Makes one short computer-spoken clip and sends it to Groq. Uses no microphone. No other test calls Groq |
+| `npm run test:ova` | The 60 reliability cases with no key, network or cost |
+| `npm run test:ova:live` | Optional. The same made-up questions through Groq, with your key. Uses up to about 100 requests. `OVA_ONLY=OVA10-012,X03` runs a few |
+| `npm run test:ova:report` | Joins the runs into a private report, `content/drafts/ova10/Ova-10-Report.md` |
+| `npm run content:audit` | Clinical review: what changed, what rests on it, and the reviewer packet. See `content/clinical-review.md` |
+| `npm run content:frames` | Redraws the pictures in the reviewer packet |
+| `npm run test:voice` | Optional. Makes one short computer-spoken clip and sends it to Groq. Uses no microphone. Only this and `test:ova:live` call Groq |
 | `npm run build` | Production build |
 | `npm run check:production` | Run after a build. No draft wording in the build output or in any response |
 | `npm run audit:content` | Compares the plain-English layer with the full guides. Prints counts, and writes a private report to `content/drafts/audit/` |
-| `npm run narration:sheet` | Lists missing recordings and writes a private reading sheet |
+| `npm run generate:audio` | Makes the narration on this computer. `-- --method=patch` does one method. See `content/narration.md` |
+| `npm run check:audio` | Checks every recording, and listens to it with a local model |
+| `npm run narration:sheet` | Writes a private sheet to follow while listening |
+| `npm run content:numbers` | Lists every effectiveness figure, its source, and who disagrees, for the reviewer |
 | `npm run models` | Rebuild the 3D models, checking that each device fits the cavity |
 | `npm run test:release` | Builds the site with made-up approved guides, shares one, then withdraws it. Takes about 30 seconds and cleans up after itself |
 | `npm run test:e2e` | Browser journeys on desktop and phone. Run `npx playwright install chromium` once first |
@@ -70,7 +77,7 @@ QR codes, copying and printing stay locked until a guide is approved and `OVA_PU
 | `src/lib/explainer/` | Animation registry, the clock, typed actions and caption checks |
 | `src/components/explainer/` | The player and the animated scenes |
 | `content/explainers.md` | Animation coverage, conflicts and clinical review notes |
-| `src/lib/ask/` | Ask Ova: care check, passages, topics, actions, answer rules, Groq adapter |
+| `src/lib/ask/` | Ask Ova: care check, facts, writing and checking answers, passages, topics, actions, Groq adapter |
 | `src/components/ask/` | Ask Ova in the page: panel, selection button, highlighting |
 | `src/app/api/ask/` | The one server route Ask Ova uses |
 | `src/lib/voice/` | Voice: the recorder, clip checks, transcription, reading aloud |
@@ -79,13 +86,18 @@ QR codes, copying and printing stay locked until a guide is approved and `OVA_PU
 | `src/components/clinic/`, `src/app/clinical/` | Clinic mode |
 | `src/lib/handoff/`, `src/app/take-home/` | Take-home guides and the rules for sharing them |
 | `content/clinic-mode.md` | Demo script, limits, approval steps and pilot scorecard |
+| `src/lib/content/effectiveness.ts` | The one place every effectiveness figure comes from |
+| `scripts/audio/` | The narration generator and checker. Never part of the site |
+| `content/revision-10a.md` | This revision: causes, changes, checks and what is left |
 | `content/revision-09a.md` | The experience revision: causes, changes, checks and what is left |
 | `content/design-review.md` | Phase 08: what changed, measurements, tests and demo script |
 | `content/review-queue.md` | Open clinical questions |
-| `content/narration.md` | How to add recordings, and which are missing |
+| `content/narration.md` | How the recordings are made, checked and approved |
 | `src/lib/content/plain.ts`, `pairs.ts`, `terms.ts` | The plain-English layer, comparison stories and word matching |
 | `src/components/terms/` | Dotted words and their cards |
 | `src/components/compare/` | The comparison page |
+| `content/clinical-review.md` | How evidence and approval are recorded, and how to take something back |
+| `content/ask-reliability.md` | What the 60 cases showed, and what is still untested |
 | `content/ask-ova.md` | How Ask Ova decides, review items and release blockers |
 | `scripts/models/` | Generator for the 3D teaching models |
 | `content/models.md` | Model provenance and clinical review notes |

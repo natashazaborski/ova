@@ -49,13 +49,11 @@ export function narrate(clock: ExplainerClock, voice: Voice, onFail: () => void)
   };
   // At the end the voice stops by itself. The picture then finishes too.
   clock.follow = () => (voice.ended ? clock.duration : voice.paused || starting ? null : voice.currentTime);
-  clock.once = true;
   const leave = clock.subscribe(follow);
   follow();
   return () => {
     leave();
     voice.pause();
-    clock.once = false;
     clock.follow = null;
   };
 }

@@ -3,6 +3,8 @@ import { METHOD_IDS } from "@/lib/content/ids";
 import { guidePath, readSlug } from "@/lib/handoff/links";
 import { configuredOrigin, judge } from "@/lib/handoff/registry";
 import type { Blocker } from "@/lib/handoff/release";
+import { effectsOf } from "@/lib/content/effectiveness";
+import { getReviewedNumbers } from "@/lib/content/library";
 import { buildTakeHome, type TakeHome } from "@/lib/handoff/take-home";
 
 const bodySchema = z.strictObject({ ids: z.array(z.enum(METHOD_IDS)).min(1).max(2) });
@@ -25,6 +27,6 @@ export async function POST(request: Request) {
   const { blockers: held, library, release } = judge(parsed.data.ids);
   const blockers: Blocker[] = [...held, ...(site ? [] : [{ code: "no-origin" } as const])];
   const open = site !== null && blockers.length === 0;
-  const reply: HandoffReply = { origin: site, url: open ? site + path : null, blockers, guide: open && library && release ? buildTakeHome(library, readSlug(path.slice("/take-home/".length))!, release) : null };
+  const reply: HandoffReply = { origin: site, url: open ? site + path : null, blockers, guide: open && library && release ? buildTakeHome(library, readSlug(path.slice("/take-home/".length))!, release, null, effectsOf(getReviewedNumbers())) : null };
   return send(reply);
 }

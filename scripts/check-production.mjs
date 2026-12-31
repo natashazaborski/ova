@@ -27,6 +27,19 @@ collect(JSON.parse(readFileSync(DRAFT, "utf8")));
 // The first captions, the plain-English layer, its narration scripts and comparisons.
 const EXTRA = ["Ova-Explainer-Captions.json", "Ova-Plain-English-Draft.json", "Ova-Plain-English.v1.json"].filter((f) => existsSync(`content/drafts/${f}`));
 for (const file of EXTRA) collect(JSON.parse(readFileSync(`content/drafts/${file}`, "utf8")));
+// Proposed corrections and findings from the review packet are drafts too.
+if (existsSync("content/drafts/review/evidence.mjs")) {
+  const { RULES, OMISSIONS, VISUALS } = await import("../content/drafts/review/evidence.mjs");
+  for (const r of RULES) collect([r[5]?.was, r[5]?.to, r[5]?.note]);
+  collect([OMISSIONS.map((o) => o[3]), VISUALS.map((v) => v[2])]);
+}
+// The statements Ask Ova may send to Groq have not been approved either.
+if (existsSync("content/drafts/Ova-Facts.v1.json")) collect(JSON.parse(readFileSync("content/drafts/Ova-Facts.v1.json", "utf8")).facts.map((f) => f.says));
+// Nor has any effectiveness figure, or the words about correct use and who disagrees.
+if (existsSync("content/drafts/Ova-Effectiveness.v1.json")) {
+  const { correctUse, records } = JSON.parse(readFileSync("content/drafts/Ova-Effectiveness.v1.json", "utf8"));
+  collect([Object.values(correctUse).map((c) => c.text), records.map((r) => r.note)]);
+}
 // Labels that exist only in the unreviewed drawings.
 for (const label of ["Stored in the muscle", "Sperm held back", "Fluid stays inside", "Implant under the skin", "Egg stays here", "Only a little LH", "Dashed line: a usual period", "Works for years, with nothing to do each day"]) phrases.add(label);
 
@@ -52,6 +65,8 @@ let clientFiles = 0;
       clientFiles += 1;
       const hit = /GROQ_API_KEY|GROQ_MODEL|GROQ_STT_MODEL|whisper-large|api\.groq\.com|gsk_[A-Za-z0-9]{8}/.exec(readFileSync(full, "utf8"));
       if (hit) leaks.push(`${full}: mentions ${hit[0].slice(0, 12)}`);
+      // The voice maker stays on the developer's machine.
+      if (/kokoro|onnxruntime|ort-wasm|phonemizer|@huggingface/i.test(readFileSync(full, "utf8"))) leaks.push(`${full}: holds part of the voice generator`);
     }
   }
 })(".next/static");
@@ -69,15 +84,16 @@ let files = 0;
       if (entry.name.endsWith(".glb")) leaks.push(`${full}: a draft model is in the build`);
       const text = readFileSync(full, "utf8");
       scan(full, text);
-      if (entry.name.endsWith(".nft.json") && /Ova-(Content-Draft|Plain-English|Explainer-Captions)|drafts[\\/]+audio/.test(text)) leaks.push(`${full}: lists the draft for deployment`);
+      if (entry.name.endsWith(".nft.json") && /Ova-(Content-Draft|Plain-English|Explainer-Captions|Facts|Effectiveness)|drafts[\\/]+(audio|review)/.test(text)) leaks.push(`${full}: lists the draft for deployment`);
     }
   }
 })(".next");
 
 const ids = ["combined-pill", "patch", "ring", "mini-pill", "shot", "implant", "hormonal-iud", "copper-iud", "condoms", "emergency", "permanent"];
 const models = ["anatomy", "device-copper", "device-hormonal"].map((name) => `/draft-models/${name}.glb`);
-const AUDIO = ["/draft-audio/patch.mp3", "/draft-audio/tracks.json", "/content/drafts/audio/patch.mp3"];
-const routes = ["/", "/birth-controls", "/birth-controls?goal=using", "/compare", "/compare?a=copper-iud&b=hormonal-iud", "/anatomy", "/search", "/explore", "/appointment", "/clinical", "/take-home/sample", "/take-home/hormonal-iud--and--copper-iud", ...ids.map((id) => `/take-home/${id}`), "/content/drafts/Ova-Content-Draft.json", ...ids.map((id) => `/birth-controls/${id}`), ...models, ...AUDIO, "/content/drafts/Ova-Plain-English.v1.json"];
+const TAKES = existsSync("content/drafts/audio/tracks.json") ? Object.values(JSON.parse(readFileSync("content/drafts/audio/tracks.json", "utf8")).tracks).slice(0, 5).map((t) => `/draft-audio/${t.file}`) : [];
+const AUDIO = [...TAKES, "/draft-audio/patch.mp3", "/draft-audio/tracks.json", "/content/drafts/audio/patch.mp3"];
+const routes = ["/", "/birth-controls", "/birth-controls?goal=using", "/compare", "/compare?a=copper-iud&b=hormonal-iud", "/anatomy", "/search", "/explore", "/appointment", "/clinical", "/take-home/sample", "/take-home/hormonal-iud--and--copper-iud", ...ids.map((id) => `/take-home/${id}`), "/content/drafts/Ova-Content-Draft.json", ...ids.map((id) => `/birth-controls/${id}`), ...models, ...AUDIO, "/content/drafts/Ova-Plain-English.v1.json", "/content/drafts/review/Claims.csv", "/content/drafts/Ova-Effectiveness.v1.json", "/content/drafts/review/Effectiveness-Decisions.md", "/?method=ring", "/content/drafts/review/IUD-Review.md", "/content/drafts/review/frames/3d.copper-iud.body.png"];
 
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { stdio: "ignore", env: { ...process.env, OVA_ASK_MODE: "groq", GROQ_API_KEY: "not-a-real-key", OVA_PUBLIC_ORIGIN: "https://ova-release.example", OVA_VOICE_MODE: process.env.CHECK_VOICE_MODE ?? "groq" } });
 try {
@@ -98,7 +114,7 @@ try {
   }
   // Ask Ova may offer care, and nothing from the drafts, whatever the settings say.
   const context = { page: "guide", on: ["patch"], pair: [], methodId: "patch", variant: null, topic: null, phrase: null };
-  for (const [question, kind] of [["How does it get into my body?", "unavailable"], ["What is ovulation?", "unavailable"], ["I have chest pain", "care"]]) {
+  for (const [question, kind] of [["How does it get into my body?", "unavailable"], ["What is ovulation?", "unavailable"], ["How effective is the patch?", "unavailable"], ["as a percentage?", "unavailable"], ["I have chest pain", "care"]]) {
     for (const mode of ["local", "groq"]) {
       const response = await fetch(`${base}/api/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, context, mode }) });
       const text = await response.text();

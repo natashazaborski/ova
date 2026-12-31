@@ -1,3 +1,4 @@
+import type { Effect, Effects } from "./effectiveness";
 import type { MethodId } from "./ids";
 import type { Library, Method } from "./schema";
 import { getMethod, getStiNotes, toCard, type MethodCard } from "./selectors";
@@ -31,6 +32,7 @@ export function getLongTermNotes(method: Method): string[] {
 export type Cell =
   | { kind: "text"; markdown: string }
   | { kind: "measures"; measures: Measure[] }
+  | { kind: "effects"; effects: Effect[] }
   | { kind: "missing" };
 
 export type ComparisonRow = {
@@ -61,7 +63,8 @@ const textCell = (markdown: string): Cell =>
 
 const listCell = (items: string[]): Cell => textCell(items.map((i) => `- ${i}`).join("\n"));
 
-export function buildComparison(library: Library, idA: MethodId, idB: MethodId): Comparison | null {
+/** With `effects`, how well they work is said in the same figures as everywhere else. */
+export function buildComparison(library: Library, idA: MethodId, idB: MethodId, effects: Effects = {}): Comparison | null {
   const a = getMethod(library, idA);
   const b = getMethod(library, idB);
   if (!a || !b || a.id === b.id) return null;
@@ -82,7 +85,8 @@ export function buildComparison(library: Library, idA: MethodId, idB: MethodId):
     row("hormones", "Hormones", "overview", (m) => textCell(m.displayDraft.hormoneFieldRaw)),
   ];
 
-  if (!eventOnly) {
+  if (!eventOnly && effects[a.id] && effects[b.id]) rows.push(row("typical-use", "How well does it work in the first year?", "numbers", (m) => ({ kind: "effects", effects: effects[m.id]! })));
+  else if (!eventOnly) {
     rows.push(
       row(
         "typical-use",

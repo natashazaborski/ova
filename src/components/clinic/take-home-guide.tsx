@@ -69,7 +69,18 @@ export function TakeHomeGuide({ guide, preview = false }: { guide: TakeHome; pre
             </ul>
             <Sub className="mt-4 font-semibold text-action print:mt-2">Effect on your cycle</Sub>
             <p>{m.cycle}</p>
-            {m.measures && (
+            {m.effects && (
+              <>
+                <Sub className="mt-4 font-semibold text-action print:mt-2">How well does it work in the first year?</Sub>
+                {m.effects.map((e) => (
+                  <p key={e.variant ?? e.method}>
+                    {e.label && `${e.label}: `}
+                    {e.correct ? `About ${e.typical.effective} effective with typical use, and ${e.correct.effective} with correct use every time.` : `${e.typical.effective[0].toUpperCase()}${e.typical.effective.slice(1)} effective.`} {e.typical.people[0].toUpperCase() + e.typical.people.slice(1)} get pregnant in the first year{e.correct ? " of typical use" : ""}.
+                  </p>
+                ))}
+              </>
+            )}
+            {!m.effects && m.measures && (
               <>
                 <Sub className="mt-4 font-semibold text-action print:mt-2">Pregnancies with typical use</Sub>
                 <p>

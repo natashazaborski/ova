@@ -7,8 +7,7 @@ import type { Corpus, Passage } from "./corpus";
 import { clean, findMethods, findTopic, keywords, variantIn } from "./topics";
 import { TOPICS, type AskContext, type AskReply, type AskRequest, type Choice, type Excerpt, type PageAction, type TopicId } from "./types";
 
-/** The only thing a model may return. IDs from the current turn, no prose.
- * Its depth is a hint: detail opens by itself only when someone asks for it. */
+/** What to quote, as IDs from the current turn. */
 export type AnswerPlan = {
   kind: "explain" | "compare" | "define" | "clarify" | "unavailable" | "care" | "command";
   passageIds: string[];
@@ -40,7 +39,7 @@ export type Turn = {
   supports: (passage: Passage) => string[];
 };
 
-const COMPARING = /\b(compare[ds]?|versus|vs\.?|differ\w*|both|which (one|has|is|method)|than)\b/;
+const COMPARING = /\b(compare[ds]?|versus|vs\.?|differ\w*|both|which (one|has|is|method)|than|same|similar)\b/;
 const POINTING = /\b(this|it|its|that|one)\b/;
 const DEFINING = /\b(what (is|are|does|do)|what's|whats|define|definition|mean(s|ing)?)\b/;
 const DETAIL = /\b(scientific\w*|technical\w*|in depth|detail(s|ed)?|mechanism|pharmac\w*|exactly how)\b/;
@@ -84,7 +83,8 @@ function score(p: Passage, asked: Asked, weight: (w: string) => number): number 
   if (topic === "what" && p.id.endsWith(".summary")) total += 5;
   if (topic === "duration" && /\blasts?\b|\byears\b|every|weekly|daily|weeks/i.test(p.text)) total += p.id.endsWith(".summary") ? 5 : 3;
   if (topic === "missed" && p.id.includes(".shared.")) total += 3;
-  if (why && p.section === "Why side effects happen" && topic !== "ovulation") total += 22;
+  // Only for a question about side effects. "Why isn't it higher?" is not one.
+  if (why && p.section === "Why side effects happen" && (topic === "sideEffects" || topic === "periods" || words.some((w) => p.words.has(w)))) total += 22;
   if (topic === "ovulation" && p.id.endsWith(".plain.why")) total += 6;
   // Lines written to sit beside another method, only when two are being compared.
   if (p.id.includes(".plain.beside.")) total += beside ? 20 : -40;
@@ -134,7 +134,7 @@ function pick(corpus: Corpus, subject: Subject, variant: string | null, asked: A
 }
 
 const blank = (request: AskRequest, stage: AskReply["stage"]): AskReply => ({
-  kind: "unavailable", care: null, command: null, via: "local", fellBack: false, stage, about: "", message: null, excerpts: [], deeper: [], deep: false, note: null, action: null, choices: [], links: [],
+  kind: "unavailable", care: null, command: null, via: "local", fellBack: false, stage, about: "", message: null, chat: null, excerpts: [], deeper: [], deep: false, note: null, action: null, choices: [], links: [],
   context: { ...request.context, phrase: null },
 });
 
@@ -206,6 +206,11 @@ export function prepare(request: AskRequest, corpus: Corpus, stage: "draft" | "r
 
   // Which method? Named beats selected, and selected beats the page.
   const subjects: Subject[] = [...named.sure];
+  // "Pill or IUD?" could be four different comparisons.
+  if (named.either.length === 2 && !named.either.some((group) => group.some((id) => pair.includes(id) || context.on.includes(id)))) {
+    const [ones, others] = named.either;
+    return { reply: { ...base, kind: "clarify", about: "", message: "There are two kinds of each, and they work differently. Which two do you mean?", choices: ones.flatMap((a) => others.map((b): Choice => ({ id: `pair:${a}:${b}`, label: `${corpus.titles[a]} and ${lower(corpus.titles[b])}`, context: { methodId: null, variant: null, pair: [a, b] }, question: topicAsked ? undefined : "What is different about them day to day?" }))) } };
+  }
   for (const group of named.either) {
     const known = group.filter((id) => subjects.includes(id));
     if (known.length) continue;
@@ -214,7 +219,7 @@ export function prepare(request: AskRequest, corpus: Corpus, stage: "draft" | "r
     else if (comparing || /\b(iuds|pills)\b/.test(question)) subjects.push(...group);
     else return whichOne(group);
   }
-  if (subjects.length === 1 && comparing && context.methodId && context.methodId !== subjects[0] && /\b(from|than|vs|versus|with|to)\b/.test(named.rest)) subjects.unshift(context.methodId);
+  if (subjects.length === 1 && comparing && context.methodId && context.methodId !== subjects[0] && /\b(from|than|vs|versus|with|to|same|similar|like)\b/.test(named.rest)) subjects.unshift(context.methodId);
   if (subjects.length === 0) {
     const other = /\bother (one|method)\b/.test(question) && context.methodId ? pair.find((id) => id !== context.methodId) : null;
     if (other) subjects.push(other);
@@ -230,7 +235,7 @@ export function prepare(request: AskRequest, corpus: Corpus, stage: "draft" | "r
   // Which topic? The question first, then what was being read.
   const removed = topicAsked ? keywords(named.rest.replace(/\bcopper\b/g, "")) : left;
   const generic = new Set(keywords("side effects effect risk risks safe safety danger dangerous problem problems effective effectiveness fail failure chance chances odds rate typical number numbers statistics hormone hormones hormonal period periods cycle cycles last replace medicine medicines medication medications drug drugs interact interaction sti std miss missed forget forgot late fall break slip pros cons benefit benefits advantage advantages disadvantage disadvantages downside downsides trade-off trade-offs mechanism ovulate ovulation egg eggs mucus lining delivered enter prevent stop stops pregnancy pregnant blood bloodstream body absorb absorbed travel reach system avoid check first suitable warning warnings tell describe exactly protect protection against pain painful"));
-  const words = [...new Set([...removed.filter((w) => !generic.has(w)), ...(phrase ? keywords(phrase).filter((w) => left.length === 0 || topicAsked === null || w.length > 3) : [])])];
+  const words = [...new Set([...removed.filter((w) => !generic.has(w) && !/^\d+$/.test(w)), ...(phrase ? keywords(phrase).filter((w) => left.length === 0 || topicAsked === null || w.length > 3) : [])])];
   const follows = topicAsked === null && left.length === 0 && !phrase;
   const topic = topicAsked === "what" && phrase ? null : (topicAsked ?? (follows ? (context.topic ?? "what") : null));
   const asked: Asked = { topic, words, why: /\bwhy\b/.test(question), where: /\bwhere\b/.test(question) && topic !== "delivery" };
@@ -323,50 +328,15 @@ export function actionsOf(turn: Turn, passages: Passage[]): PageAction[] {
   });
 }
 
-/**
- * A second look at a plan, whoever made it. Valid JSON is not enough: each
- * passage, method, version, topic and action has to belong together.
- * Returns the reason a plan is refused, or null.
- */
-export function refusePlan(plan: AnswerPlan, turn: Turn): string | null {
-  const offered = new Map(turn.candidates.map((p) => [p.id, p]));
-  if (new Set(plan.passageIds).size !== plan.passageIds.length) return "repeated passage";
-  if (plan.passageIds.some((id) => !offered.has(id))) return "unknown passage";
-  if (plan.actionId !== null && !turn.actions.has(plan.actionId)) return "unknown action";
-  if (plan.kind === "care") return null;
-  if (plan.kind === "command") return turn.commands.some((c) => c === plan.commandId) ? null : "unknown command";
-  if (plan.kind === "clarify" || plan.kind === "define") return "not offered this turn";
-  if (plan.kind === "unavailable") return turn.sure && turn.candidates.some((p) => p.topics.includes(turn.topic!)) ? "the library does cover this" : null;
-  const chosen = plan.passageIds.map((id) => offered.get(id)!);
-  if (chosen.length === 0 || chosen.length > 4) return "wrong number of passages";
-  const covered = new Set(chosen.map((p) => p.subject));
-  if (plan.kind === "compare" ? turn.subjects.length !== 2 || covered.size !== 2 : turn.subjects.length !== 1) return "wrong methods";
-  if (turn.variant && chosen.some((p) => !fits(p, turn.variant))) return "wrong version";
-  if (turn.sure && turn.topic && !turn.subjects.every((s) => chosen.some((p) => p.subject === s && p.topics.includes(turn.topic!))) && turn.candidates.some((p) => p.topics.includes(turn.topic!))) return "off topic";
-  if (plan.actionId !== null && !actionsOf(turn, chosen).some((a) => a.id === plan.actionId)) return "action does not match the passages";
-  return null;
-}
-
 const bare = (p: Passage) => p.text.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-/** A choice that names one version of a method brings in the others. */
-export function withVersions(plan: AnswerPlan, turn: Turn): AnswerPlan {
-  if (turn.variant || plan.kind !== "explain") return plan;
-  const chosen = plan.passageIds.map((id) => turn.candidates.find((p) => p.id === id)!);
-  const first = chosen.find((p) => p.variant);
-  if (!first) return plan;
-  const have = new Set(chosen.map((p) => p.variant));
-  const rest = turn.candidates.filter((p) => p.variant && !have.has(p.variant) && p.section === first.section && p.topics.some((t) => first.topics.includes(t)));
-  return { ...plan, passageIds: [...plan.passageIds, ...rest.filter((p, i) => rest.findIndex((o) => o.variant === p.variant) === i).map((p) => p.id)].slice(0, 4) };
-}
-
 /** Turns IDs into words. Every sentence shown comes from the library. */
-export function compose(plan: AnswerPlan, turn: Turn, via: "local" | "groq", fellBack: boolean): AskReply {
+export function compose(plan: AnswerPlan, turn: Turn, fellBack: boolean): AskReply {
   const { corpus, subjects, context, variant } = turn;
   const chosen = plan.passageIds.map((id) => turn.candidates.find((p) => p.id === id)!);
   const topic = !turn.sure && chosen[0] && !(turn.topic && chosen[0].topics.includes(turn.topic)) ? (chosen[0].topics[0] ?? turn.topic) : (turn.topic ?? null);
   const only = subjects.length === 1 ? subjects[0] : null;
-  const shared = { care: null, command: null, via, fellBack, stage: turn.stage, about: aboutOf(corpus, subjects, variant, chosen.some((p) => p.topics.includes(topic!)) ? topic : null), choices: [] };
+  const shared = { care: null, command: null, chat: null, via: "local" as const, fellBack, stage: turn.stage, about: aboutOf(corpus, subjects, variant, chosen.some((p) => p.topics.includes(topic!)) ? topic : null), choices: [] };
   const next: AskContext = {
     ...context,
     methodId: only === "cycle" ? context.methodId : only,
@@ -404,7 +374,7 @@ export function compose(plan: AnswerPlan, turn: Turn, via: "local" | "groq", fel
     deep: turn.detail,
     note: only === "cycle" ? "This is one example cycle. It can’t predict yours." : null,
     action,
-    links: topic === "sideEffects" && only && only !== "cycle" ? [{ label: "When to get help", href: `/birth-controls/${only}#${only}-help` }] : topic === "eligibility" && only && only !== "cycle" ? [{ label: "Save questions for a visit", href: `/appointment?method=${only}` }] : [],
+    links: topic === "sideEffects" && only && only !== "cycle" ? [{ label: "When to get help", href: `/birth-controls/${only}#${only}-help` }] : only === "emergency" ? [{ label: "Who can help today", href: "/birth-controls/emergency#emergency-help" }] : topic === "eligibility" && only && only !== "cycle" ? [{ label: "Save questions for a visit", href: `/appointment?method=${only}` }] : [],
     context: next,
   };
 }

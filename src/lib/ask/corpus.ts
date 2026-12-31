@@ -1,4 +1,5 @@
 import { getAnnualMeasures, getLongTermNotes } from "../content/comparison";
+import { peopleLine, type Effects } from "../content/effectiveness";
 import { METHOD_IDS, type MethodId } from "../content/ids";
 import { passageId, resolveTargets } from "../content/passages";
 import { getSharedGuidance, type SharedKey } from "../content/selectors";
@@ -50,6 +51,8 @@ export type Corpus = {
   steps: Map<string, { subject: MethodId | "cycle"; variant: string | null; name: string; link: StepLink }>;
   library: Library;
   plain: Plain | null;
+  /** How well each method works, from the same records the pages use. */
+  effects: Effects;
 };
 
 const plain = (text: string) => text.replace(/\*\*/g, "");
@@ -236,14 +239,15 @@ const MAIN: Partial<Record<MethodId, string>> = { "hormonal-iud": "mucus", "copp
 
 const BESIDE: Record<Criterion, TopicId[]> = { routine: ["duration"], procedure: ["pain"], periods: ["periods"], hormones: ["hormones"] };
 
-function plainPassages(source: Plain, library: Library, captions: Captions | null): Passage[] {
-  return METHOD_IDS.flatMap((id) => {
+function plainPassages(source: Plain, library: Library, captions: Captions | null, effects: Effects): Passage[] {
+  // A withdrawn guide has no entry here, so nothing about it can be quoted.
+  return library.methods.flatMap(({ id }) => {
     const g = source.guides[id], links = stepLinks(id, captions);
     const at = (section: string) => `/birth-controls/${id}#${id}-${section}`;
     const step = (...ids: string[]) => ids.flatMap((s) => links.filter((l) => l.link.stepId === s && !l.variant).map((l) => l.link)).slice(0, 1);
     const add = (key: string, section: string, text: string, href: string, topics: TopicId[], steps: StepLink[] = [], shorter: string | null = null) => make({ id: `${id}.plain.${key}`, subject: id, section, text, href, topics, steps, plain: true, shorter });
     const works: Partial<Record<MethodId, TopicId[]>> = { "mini-pill": ["mucus"], "hormonal-iud": ["mucus"] };
-    const method = library.methods.find((m) => m.id === id)!, typical = getAnnualMeasures(method)?.length === 1 ? inEverydayWords(method)![0] : null;
+    const method = library.methods.find((m) => m.id === id)!, figures = effects[id], typical = figures?.length === 1 ? peopleLine(figures[0]) : getAnnualMeasures(method)?.length === 1 ? inEverydayWords(method)![0].replace(/ in a year\.$/, " in a year of everyday use.") : null;
     return [
       add("what", "The short version", g.summary, at("overview"), ["what", "duration"]),
       add("like", "What you might like", g.like, at("overview"), ["benefits"]),
@@ -252,7 +256,7 @@ function plainPassages(source: Plain, library: Library, captions: Captions | nul
       add("why", "How it prevents pregnancy", g.why, at("how"), ["ovulation"], step("quiet", "ovary"), g.shorter),
       add("delivery", "How it gets in", g.delivery, at("how"), ["delivery"], step("skin", "wall", "gut", "depot", "arm", "place", "wire")),
       add("periods", "Periods", g.periods, at("cycle"), ["periods"], [], g.periods.split(/(?<=\.) /)[0]),
-      ...(typical ? [add("numbers", "How well it works", `${typical.replace(/ in a year\.$/, "")} in a year of everyday use.`, at("numbers"), ["effectiveness"])] : []),
+      ...(typical ? [add("numbers", "How well it works", typical, at("numbers"), ["effectiveness"])] : []),
       // Where a method has kinds, each kind's own spoken line answers for it.
       ...links.filter((l) => l.variant).map((l) => ({ ...add(`film.${l.link.explainerId.split(".")[1]}.${l.link.stepId}`, "How it prevents pregnancy", l.link.caption, at("how"), [...(STEP_TOPICS[l.link.stepId] ?? []), ...(l.link.anchor === "delivery" ? (["delivery"] as const) : [])], [l.link]), variant: l.variant })),
       ...Object.entries(source.compare.fragments[id] ?? {}).map(([key, f]) => add(`beside.${key}`, source.compare.lenses[key as Criterion], f.say, at("overview"), BESIDE[key as Criterion])),
@@ -262,21 +266,22 @@ function plainPassages(source: Plain, library: Library, captions: Captions | nul
 }
 
 /** Everything Ask Ova may quote. Built only from what this build may show. */
-export function buildCorpus(library: Library, captions: Captions | null, source: Plain | null = null): Corpus {
+export function buildCorpus(library: Library, captions: Captions | null, source: Plain | null = null, withdrawn: readonly string[] = [], effects: Effects = {}): Corpus {
   const steps: Corpus["steps"] = new Map();
-  for (const subject of [...METHOD_IDS, "cycle"] as const)
+  for (const subject of [...METHOD_IDS.filter((id) => library.methods.some((m) => m.id === id)), "cycle"] as const)
     for (const { link, name, variant } of stepLinks(subject, captions)) steps.set(`${link.explainerId}/${link.stepId}`, { subject, variant, name, link });
   return {
     library,
     plain: source,
+    effects,
     steps,
     titles: titlesOf(library, source),
     passages: [
-      ...(source ? plainPassages(source, library, captions) : []),
+      ...(source ? plainPassages(source, library, captions, effects) : []),
       ...library.methods.flatMap((m) => methodPassages(library, m, captions)),
       ...cyclePassages(library, captions),
       ...definitions(library, source),
-    ],
+    ].filter((p) => !withdrawn.includes(p.id)),
   };
 }
 

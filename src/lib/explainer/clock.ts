@@ -38,8 +38,6 @@ export class ExplainerClock {
   time = 0;
   playing = false;
   loop = false;
-  /** With sound, one telling is enough: it ends instead of talking in circles. */
-  once = false;
   /** The speed the reader chose. A recording plays at the same speed. */
   rate = 1;
   /** A recording's own position. While set, the picture follows the voice. */
@@ -140,7 +138,15 @@ export class ExplainerClock {
     const now = this.env.now();
     // A long gap means the page was busy, not that the story moved on.
     const heard = this.follow?.() ?? null;
-    if (heard !== null) this.time = Math.min(this.duration, heard);
+    // Between two tellings the voice is silent, and the picture melts away and back by itself.
+    if (this.loop && this.follow && this.until === null && Math.max(this.time, heard ?? 0) >= this.duration) {
+      this.time = Math.max(this.time, this.duration) + Math.min(0.25, Math.max(0, now - this.last)) * this.rate;
+      if (this.time >= this.duration + REST + DISSOLVE) {
+        this.time = 0;
+        // A jump, so the voice starts again too.
+        this.jumps += 1;
+      }
+    } else if (heard !== null) this.time = Math.min(this.duration, heard);
     // Following a voice that is still loading: hold, and do not run ahead.
     else if (!this.follow) this.time += Math.min(0.25, Math.max(0, now - this.last)) * this.rate;
     this.last = now;
@@ -150,7 +156,7 @@ export class ExplainerClock {
       this.pause();
       return;
     }
-    if ((!this.loop || this.once) && this.time >= this.duration) {
+    if (!this.loop && this.time >= this.duration) {
       this.time = this.duration;
       this.pause();
       return;

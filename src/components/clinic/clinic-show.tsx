@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useReducer, useState } from "react";
+import type { Effects } from "@/lib/content/effectiveness";
 import type { MethodId } from "@/lib/content/ids";
 import { resolveTargets } from "@/lib/content/passages";
 import type { Library } from "@/lib/content/schema";
@@ -12,6 +13,7 @@ import { matchingStep, stepAt } from "@/lib/explainer/steps";
 import { has3d } from "@/lib/viewer/manifest";
 import { findExtra, VISUALS, type ViewId } from "@/lib/visual/registry";
 import { restingState, visualReducer } from "@/lib/visual/state";
+import { Effectiveness } from "../effectiveness";
 import { ExplainerFigure } from "../explainer/explainer-figure";
 import { useClockState, useExplainer, type ExplainerPlayer } from "../explainer/use-explainer";
 import { Inline } from "../rich-text";
@@ -69,7 +71,7 @@ export function useStage(library: Library, explainers: ExplainerContent[], ids: 
 }
 export type ClinicStage = ReturnType<typeof useStage>;
 
-export function ClinicShow({ stage, plain, isDraft }: { stage: ClinicStage; plain: PlainGuides | null; isDraft: boolean }) {
+export function ClinicShow({ stage, plain, effects, isDraft }: { stage: ClinicStage; effects: Effects; plain: PlainGuides | null; isDraft: boolean }) {
   const { sides, shown, player, kind, can3d, showMethod, showPicture } = stage;
   const tabs = [...(shown.versions.length > 0 ? ([["motion", "Animation"]] as const) : []), ...(can3d ? ([["3d", "3D model"]] as const) : []), ["2d", "2D diagram"] as const];
   return (
@@ -87,6 +89,7 @@ export function ClinicShow({ stage, plain, isDraft }: { stage: ClinicStage; plai
         )}
       </div>
       <div className="clinic-words">
+        <Effectiveness key={`${shown.id}-effect`} id="clinic-effect" effects={effects[shown.id]} />
         {kind === "motion" && player ? <Mechanisms stage={stage} player={player} /> : <Parts stage={stage} />}
         <KeyPoints key={shown.id} title={shown.title} pros={plain ? [plain[shown.id].like] : shown.method.displayDraft.pros} cons={plain ? [plain[shown.id].tricky] : shown.method.displayDraft.cons} />
       </div>

@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { EXPLAINERS } from "../../src/lib/explainer/registry";
 import { clock, control, fits, more, open, open3d, part, picture, player, seek } from "./helpers";
@@ -275,117 +274,25 @@ test("a stalled drawing says so, keeps the words, and still appears when it arri
   await expect(picture(page)).toBeVisible();
 });
 
-test("without a recording it says so, stays silent, and never uses the device's voice", async ({ page }) => {
+/** Puts one film's recording aside for a moment, as if it had never been made. Real recordings are played in narration.spec.ts. */
+const AUDIO = "content/drafts/audio";
+const PATCH = existsSync(`${AUDIO}/tracks.json`) ? (JSON.parse(readFileSync(`${AUDIO}/tracks.json`, "utf8")).tracks.patch?.file as string | undefined) : undefined;
+const putBack = () => void (PATCH && existsSync(`${AUDIO}/${PATCH}.aside`) && renameSync(`${AUDIO}/${PATCH}.aside`, `${AUDIO}/${PATCH}`));
+test.afterEach(putBack);
+
+test("without a recording there is no dead button, no sound, and never the device's voice", async ({ page }) => {
   await page.addInitScript(() => {
     Object.assign(window, { spoken: 0 });
     window.speechSynthesis.speak = () => void ((window as unknown as { spoken: number }).spoken += 1);
   });
+  if (PATCH) renameSync(`${AUDIO}/${PATCH}`, `${AUDIO}/${PATCH}.aside`);
   await open(page, "/birth-controls/patch");
-  const sound = player(page).getByRole("switch", { name: "Sound, not recorded yet" });
-  await expect(sound).toBeDisabled();
+  await expect(player(page).getByRole("switch", { name: "Sound" })).toHaveCount(0);
+  await expect(player(page).locator("[data-caption]")).toContainText("This little sticker is the patch.");
   await control(page, "Play").click();
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => (window as unknown as { spoken: number }).spoken)).toBe(0);
   await expect(page.locator("audio")).toHaveCount(0);
-});
-
-/** A quiet test tone, made here. It stands in for a recording and is not one. */
-function tone(seconds: number) {
-  const rate = 8000, samples = rate * seconds, wav = Buffer.alloc(44 + samples * 2);
-  wav.write("RIFF", 0);
-  wav.writeUInt32LE(36 + samples * 2, 4);
-  wav.write("WAVEfmt ", 8);
-  wav.writeUInt32LE(16, 16);
-  wav.writeUInt16LE(1, 20);
-  wav.writeUInt16LE(1, 22);
-  wav.writeUInt32LE(rate, 24);
-  wav.writeUInt32LE(rate * 2, 28);
-  wav.writeUInt16LE(2, 32);
-  wav.writeUInt16LE(16, 34);
-  wav.write("data", 36);
-  wav.writeUInt32LE(samples * 2, 40);
-  for (let i = 0; i < samples; i++) wav.writeInt16LE(Math.round(Math.sin(i / 6) * 60), 44 + i * 2);
-  return wav;
-}
-const AUDIO = "content/drafts/audio", TRACKS = `${AUDIO}/tracks.json`, TONE = `${AUDIO}/zz-test-tone.wav`;
-/** Files a test tone as if it were a finished recording, through the real loader. Real recordings are never touched. */
-function fileTone({ script = "", listened = true, file = true } = {}) {
-  const steps = JSON.parse(readFileSync("content/drafts/Ova-Plain-English.v1.json", "utf8")).captions.entries.patch.steps as Record<string, { caption: string }>;
-  const words = Object.values(steps).map((s) => s.caption).join("\n");
-  const cues = [["skin", 0, 8], ["messenger", 8, 14], ["ovary", 14, 22], ["outcome", 22, 30]].map(([step, start, end]) => ({ step, start, end }));
-  mkdirSync(AUDIO, { recursive: true });
-  if (file) writeFileSync(TONE, tone(32));
-  writeFileSync(TRACKS, JSON.stringify({ schemaVersion: 1, tracks: { patch: { file: "zz-test-tone.wav", narrator: "Test tone, not a voice", permission: "Made by the test", heardBy: listened ? "Test" : null, heardAt: listened ? "2026-01-01" : null, script: createHash("sha256").update(script || words).digest("hex"), cues } } }));
-}
-const clearTone = () => [TONE, TRACKS].forEach((f) => rmSync(f, { force: true }));
-const hasReal = existsSync(TRACKS);
-test.afterEach(() => void (!hasReal && clearTone()));
-
-test("a recording and the picture stay together (mocked with a test tone)", async ({ page }) => {
-  await page.addInitScript(() => {
-    const made: HTMLAudioElement[] = [], Real = window.Audio;
-    Object.assign(window, { made });
-    window.Audio = class extends Real { constructor(src?: string) { super(src); made.push(this); } } as typeof Audio;
-  });
-  test.skip(hasReal, "Real recordings are filed here.");
-  fileTone();
-  await open(page, "/birth-controls/patch");
-  const voice = () => page.evaluate(() => (window as unknown as { made: HTMLAudioElement[] }).made.map((a) => ({ at: a.currentTime, paused: a.paused, rate: a.playbackRate })).at(-1)!);
-  // Compared as each new picture is drawn, so a slow test machine cannot make them look apart.
-  const together = async () => expect(await page.evaluate(() => new Promise<number>((done) => {
-    const { made, ovaExplainer: c } = window as unknown as { made: HTMLAudioElement[]; ovaExplainer: { time: number; subscribe: (f: () => void) => () => void } };
-    const off = c.subscribe(() => (off(), done(Math.abs(made.at(-1)!.currentTime - c.time))));
-  }))).toBeLessThan(0.2);
-  const sound = player(page).getByRole("switch", { name: "Sound" });
-  // Off until asked, and turning it on starts nothing.
-  await expect(sound).toHaveAttribute("aria-checked", "false");
-  await sound.click();
-  await expect.poll(async () => (await page.evaluate(() => (window as unknown as { made: unknown[] }).made.length))).toBe(1);
-  expect((await voice()).paused).toBe(true);
-  await control(page, "Play").click();
-  await expect.poll(async () => (await voice()).at).toBeGreaterThan(1);
-  await together();
-  // Seeking by hand, then playing on.
-  await seek(page, 15);
-  await expect.poll(async () => (await voice()).at).toBeGreaterThan(15.2);
-  await together();
-  await expect(player(page)).toHaveAttribute("data-step", "ovary");
-  await more(page);
-  await control(page, "Faster").click();
-  await expect.poll(async () => (await voice()).rate).toBe(1.25);
-  // Opening a word stops both on that exact frame.
-  await player(page).locator("[data-caption] [data-term]").first().click();
-  await expect(page.locator("[data-term-card]")).toBeVisible();
-  expect((await voice()).paused).toBe(true);
-  const { time } = await clock(page);
-  await page.keyboard.press("Escape");
-  expect(await clock(page)).toMatchObject({ time, playing: false });
-  await control(page, "Play").click();
-  await expect.poll(async () => (await voice()).paused).toBe(false);
-  // Leaving the page takes the sound with it.
-  await page.getByRole("link", { name: "All methods" }).first().click();
-  await expect(page).toHaveURL(/birth-controls$/);
-  expect((await voice()).paused).toBe(true);
-});
-
-test("a recording that will not load is said plainly, and the picture still plays (mocked)", async ({ page }) => {
-  test.skip(hasReal, "Real recordings are filed here.");
-  fileTone();
-  await page.route("**/draft-audio/**", (r) => r.fulfill({ status: 404, body: "" }));
-  await open(page, "/birth-controls/patch");
-  await player(page).getByRole("switch", { name: "Sound" }).click();
-  await expect(player(page).getByRole("status")).toContainText("The recording didn’t load");
-  await control(page, "Play").click();
-  await expect.poll(async () => (await clock(page)).time).toBeGreaterThan(0.5);
-});
-
-test("a take nobody has heard, or whose words have changed, stays silent", async ({ page }) => {
-  test.skip(hasReal, "Real recordings are filed here.");
-  for (const wrong of [{ listened: false }, { script: "Different words" }]) {
-    fileTone(wrong);
-    await open(page, "/birth-controls/patch");
-    await expect(player(page).getByRole("switch", { name: "Sound, not recorded yet" })).toBeDisabled();
-  }
 });
 
 test("clinic mode has no sound control", async ({ page }) => {

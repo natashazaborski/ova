@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { AskButton } from "./ask/ask-here";
-import { Icon } from "./icons";
 import { CurrentNavLinks, CurrentNavMenu, NavLinks } from "./nav-links";
 
 /** One light bar on every screen size. Phones fold the links into a menu. */
@@ -22,7 +21,7 @@ export function SiteHeader() {
             Emergency contraception
           </Link>
           <AskButton className="flex min-h-[44px] shrink-0 cursor-pointer items-center gap-[8px] rounded-full bg-primary px-[14px] text-[min(0.9375rem,4.6vw)] font-semibold text-white transition-colors hover:bg-primary-hover sm:px-[20px]">
-            <Icon name="bars" className="size-[18px] text-[#bfe6da] [stroke-width:2.200] max-[374px]:hidden" /> <span>Ask<span className="max-sm:hidden"> Ova</span></span>
+            <span>Ask<span className="max-sm:hidden"> Ova</span></span>
           </AskButton>
           <div className="lg:hidden">
             <Suspense>

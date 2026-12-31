@@ -7,8 +7,8 @@ import { CareLinks } from "@/components/care-links";
 import { DraftNote, Unpublished } from "@/components/content-status";
 import { BackLink, BackLinkFromUrl } from "@/components/back-link";
 import { Icon } from "@/components/icons";
-import { MeasureList } from "@/components/measure-list";
-import { OutOf100, wholeNumber } from "@/components/out-of-100";
+import { Effectiveness } from "@/components/effectiveness";
+import { Calculation } from "@/components/calculation";
 import { Conditions, RichText, WarningList } from "@/components/rich-text";
 import { Terms } from "@/components/terms/terms";
 import { GuideFigure } from "@/components/visual/guide-figure";
@@ -17,13 +17,13 @@ import { Science, ScienceSwitch } from "@/components/visual/science";
 import { VisualProvider } from "@/components/visual/visual-context";
 import { WarningSigns } from "@/components/warning-signs";
 import type { TopicId } from "@/lib/ask/types";
-import { getAnnualMeasures } from "@/lib/content/comparison";
+import { effectsOf } from "@/lib/content/effectiveness";
 import { compareHref, isMethodId, METHOD_IDS } from "@/lib/content/ids";
-import { getExplainers, getLibrary, getPlain } from "@/lib/content/library";
+import { getExplainers, getLibrary, getNumbers, getPlain } from "@/lib/content/library";
 import { resolveTargets } from "@/lib/content/passages";
 import { getMethod, getSharedGuidance } from "@/lib/content/selectors";
 import { SHARED_FOR } from "@/lib/content/shared-for";
-import { guideWords, inEverydayWords } from "@/lib/content/words";
+import { guideWords } from "@/lib/content/words";
 
 // Every guide is prerendered, so there is no slow data to stream around.
 export const instant = false;
@@ -50,7 +50,8 @@ export default async function MethodPage({ params }: PageProps<"/birth-controls/
 
   const plain = getPlain(), words = guideWords(method, plain);
   const { simple, inDepth } = method;
-  const measures = getAnnualMeasures(method), everyday = inEverydayWords(method);
+  const effects = effectsOf(getNumbers())[id];
+  const event = method.comparisonMode === "event-only" ? [words.use[0], "This is for use after sex, not all year long. So there’s no yearly number."] : null;
   const other = words.compareWith && plain?.guides[words.compareWith];
   const at = (section: string) => `${id}-${section}`;
   const full = (source: keyof typeof inDepth.sections) => <Narrative methodId={id} source={source} markdown={inDepth.sections[source]} />;
@@ -72,6 +73,7 @@ export default async function MethodPage({ params }: PageProps<"/birth-controls/
             <p className="guide-summary">
               <Terms text={words.summary} />
             </p>
+            <Effectiveness effects={effects} event={event} id={at("effect")} />
           </div>
           <div className="guide-figure">
             <GuideFigure />
@@ -159,26 +161,8 @@ export default async function MethodPage({ params }: PageProps<"/birth-controls/
             <Conditions markdown={simple.sections["Who should check first"]} />
           </Section>
 
-          <Section id={at("numbers")} title="How well does it work?" topic="effectiveness">
-            {everyday && measures ? (
-              <>
-                {everyday.map((line, i) => {
-                  const whole = wholeNumber(measures[i].value);
-                  return (
-                    <div key={line} className="mb-4">
-                      <p className="text-[1.1875rem] leading-[1.6]">{line}</p>
-                      {whole !== null && <OutOf100 count={whole} />}
-                    </div>
-                  );
-                })}
-                <p className="text-ink-soft">That counts everyday use, when people sometimes make mistakes.</p>
-                <Science title="Pregnancies with typical use, per 100 users, per year">
-                  <MeasureList measures={measures} />
-                </Science>
-              </>
-            ) : (
-              <p>This is for use after sex, not all year long. So there’s no yearly number to compare.</p>
-            )}
+          <Section id={at("numbers")} title={effects ? "How we calculate effectiveness" : "How well does it work?"} topic="effectiveness">
+            {effects ? <Calculation effects={effects} the={words.the} /> : <p>{event ? event[1] : "Ova has no reviewed figure for this method yet."}</p>}
             <Science title="The numbers">{full("The numbers")}</Science>
           </Section>
 

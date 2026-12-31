@@ -1,4 +1,5 @@
 import { buildComparison, getAnnualMeasures, getLongTermNotes, type Measure } from "../content/comparison";
+import type { Effect, Effects } from "../content/effectiveness";
 import type { MethodId } from "../content/ids";
 import type { Plain } from "../content/plain";
 import type { Library } from "../content/schema";
@@ -20,6 +21,8 @@ export type TakeHomeMethod = {
   tradeoffs: string[];
   cycle: string;
   measures: Measure[] | null;
+  /** The same figures the site shows, when they may be used here. */
+  effects: Effect[] | null;
   longTerm: string[];
   warnings: string;
   check: string;
@@ -47,7 +50,7 @@ export type PlainGuides = Plain["guides"];
 const pickPlain = ({ summary, like, tricky, how }: PlainGuides[MethodId]) => ({ summary, like, tricky, how });
 
 /** Fields are picked by name. Nothing new in the guides can slip through. */
-export function buildTakeHome(library: Library, ids: MethodId[], release: Release | null, plain: PlainGuides | null = null): TakeHome | null {
+export function buildTakeHome(library: Library, ids: MethodId[], release: Release | null, plain: PlainGuides | null = null, effects: Effects = {}): TakeHome | null {
   const methods = ids.map((id) => getMethod(library, id));
   if (methods.length === 0 || methods.some((m) => !m)) return null;
   const pair = ids.length === 2 ? buildComparison(library, ids[0], ids[1]) : null;
@@ -69,6 +72,7 @@ export function buildTakeHome(library: Library, ids: MethodId[], release: Releas
         tradeoffs: m.displayDraft.cons.map(stripBullet),
         cycle: m.simple.sections["Effect on your cycle"],
         measures: eventOnly ? null : getAnnualMeasures(m),
+        effects: eventOnly ? null : (effects[m.id] ?? null),
         longTerm: getLongTermNotes(m),
         warnings: m.simple.sections["Good to know (warnings)"],
         check: m.simple.sections["Who should check first"],

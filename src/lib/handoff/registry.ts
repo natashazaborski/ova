@@ -25,7 +25,10 @@ export function judge(ids: MethodId[]): Verdict {
     if (loaded?.stage !== "reviewed" || !existsSync(path.join(folder(), RELEASE))) return no;
     const release = releaseSchema.parse(JSON.parse(readFileSync(path.join(folder(), RELEASE), "utf8")));
     const hash = createHash("sha256").update(readFileSync(path.join(folder(), LIBRARY))).digest("hex");
-    return { blockers: blockersFor(ids, release, hash, todayInOntario()), library: loaded.library, release };
+    // Taken back in withdrawn.json, which every page and answer obeys too.
+    const gone = ids.filter((id) => !loaded.library.methods.some((m) => m.id === id)).map((methodId): Blocker => ({ code: "withdrawn", methodId }));
+    const blockers = blockersFor(ids, release, hash, todayInOntario());
+    return { blockers: [...blockers, ...gone.filter((g) => !blockers.some((b) => b.methodId === g.methodId))], library: loaded.library, release };
   } catch {
     return no;
   }

@@ -3,11 +3,11 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Whether animations are read aloud. Off until someone asks, because a phone
- * that starts talking in a waiting room tells everyone what is on it. Kept for
- * this visit only, and never stored.
+ * Whether animations are read aloud. Nothing makes a sound until someone
+ * presses Play, and the switch beside it says "Sound on" before they do.
+ * Clinic mode is silent. Kept for this visit only, and never stored.
  */
-let on = false;
+let on = true;
 const listeners = new Set<() => void>();
 export const setSound = (next: boolean) => {
   on = next;
@@ -17,4 +17,4 @@ const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 };
-export const useSound = () => useSyncExternalStore(subscribe, () => on, () => false);
+export const useSound = () => useSyncExternalStore(subscribe, () => on, () => true);

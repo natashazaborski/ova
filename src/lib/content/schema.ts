@@ -180,3 +180,23 @@ export function releaseBlockers(library: Library): string[] {
   }
   return blockers;
 }
+
+/**
+ * Things taken back after approval, by a person: `content/reviewed/withdrawn.json`.
+ * It is read apart from the library, so taking something back needs no edit
+ * to approved wording and leaves every other approval alone.
+ */
+export const withdrawnSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  /** Whole guides. */
+  methods: z.array(z.enum(METHOD_IDS)),
+  /** Single passages, by the ID in the review files. Ask Ova stops using them. */
+  passages: z.array(text),
+  decidedBy: text,
+  decidedAt: z.iso.date(),
+});
+export type Withdrawn = z.infer<typeof withdrawnSchema>;
+
+/** A withdrawn guide is gone from every page, answer and handout at once. */
+export const withoutWithdrawn = (library: Library, withdrawn: Withdrawn | null): Library =>
+  withdrawn ? { ...library, methods: library.methods.filter((m) => !withdrawn.methods.includes(m.id)) } : library;

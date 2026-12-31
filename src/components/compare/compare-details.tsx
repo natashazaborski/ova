@@ -3,9 +3,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { Cell, Comparison, ComparisonRow } from "@/lib/content/comparison";
+import { peopleLine } from "@/lib/content/effectiveness";
 import type { TopicId } from "@/lib/ask/types";
 import { CareLinks } from "../care-links";
 import { Icon } from "../icons";
+import { EffectNumbers } from "../effectiveness";
 import { MeasureList } from "../measure-list";
 import { Conditions, RichText, WarningList } from "../rich-text";
 import { OPEN_SCIENCE } from "../visual/open-science";
@@ -13,7 +15,7 @@ import { WarningSigns } from "../warning-signs";
 
 /** What a question from each row is about. */
 const ROW_TOPIC: Record<string, TopicId> = { what: "what", benefits: "benefits", "trade-offs": "tradeoffs", hormones: "hormones", "typical-use": "effectiveness", "long-term": "effectiveness", cycle: "periods", sti: "sti", how: "how", know: "sideEffects", check: "eligibility" };
-const TITLES: Record<string, string> = { "typical-use": "How well they work", know: "Side effects and risks", sti: "Protection from STIs" };
+const TITLES: Record<string, string> = { know: "Side effects and risks", sti: "Protection from STIs" };
 /** Safety and results are always open. The rest of the full guides is behind one switch. */
 const OPEN = ["know", "check", "typical-use", "long-term", "sti"];
 
@@ -79,6 +81,14 @@ export function CompareDetails({ comparison, emergency, titles }: { comparison: 
 
 export function CellContent({ cell, rowId }: { cell: Cell; rowId: string }): ReactNode {
   if (cell.kind === "missing") return <p className="text-ink-soft italic">Not in this draft</p>;
+  if (cell.kind === "effects")
+    return cell.effects.map((e) => (
+      <div key={e.variant ?? e.method} className="mt-1">
+        {e.label && <p className="font-medium">{e.label}</p>}
+        <EffectNumbers effect={e} />
+        <p>{e.label ? `With typical use, ${e.typical.people} get pregnant in the first year.` : peopleLine(e)}</p>
+      </div>
+    ));
   if (cell.kind === "measures") return <MeasureList measures={cell.measures} />;
   if (rowId === "know") return <WarningList markdown={cell.markdown} />;
   if (rowId === "check") return <Conditions markdown={cell.markdown} />;

@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { HandoffReply } from "@/app/api/handoff/route";
+import type { Effects } from "@/lib/content/effectiveness";
 import type { MethodId } from "@/lib/content/ids";
 import type { Library } from "@/lib/content/schema";
 import { getMethod } from "@/lib/content/selectors";
@@ -19,7 +20,7 @@ type Ready = { url: string; library: string; printPath: string };
 /** Local development only: the bundler drops this from a public build. */
 const canSample = process.env.NODE_ENV === "development";
 
-export function ClinicTakeHome({ library, ids, plain }: { library: Library; ids: MethodId[]; plain: PlainGuides | null }) {
+export function ClinicTakeHome({ library, effects, ids, plain }: { library: Library; effects: Effects; ids: MethodId[]; plain: PlainGuides | null }) {
   const [reply, setReply] = useState<HandoffReply | "checking" | "failed">("checking");
   const [sample, setSample] = useState(false);
   const flight = useRef<AbortController | null>(null);
@@ -47,7 +48,7 @@ export function ClinicTakeHome({ library, ids, plain }: { library: Library; ids:
     return () => flight.current?.abort();
   }, [check]);
 
-  const draft = useMemo(() => buildTakeHome(library, ids, null, plain), [library, ids, plain]);
+  const draft = useMemo(() => buildTakeHome(library, ids, null, plain, effects), [library, ids, plain, effects]);
   const ready = typeof reply === "object" ? readyFrom(reply, ids) : null;
   // Once allowed, the preview is the very guide the patient would open.
   const shown = sample ? SAMPLE : ready && typeof reply === "object" ? reply.guide : draft;

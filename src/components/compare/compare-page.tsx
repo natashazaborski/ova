@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { compareHref, type MethodId } from "@/lib/content/ids";
+import type { Effects } from "@/lib/content/effectiveness";
 import type { PairStory } from "@/lib/content/pairs";
 import type { PageAction } from "@/lib/ask/types";
 import { addQuestion, useVisitQuestions } from "@/lib/client/visit-list";
 import { AskPage, useAskFigure } from "../ask/ask-here";
 import { CompareMemory, GuideLink } from "../compare-memory";
+import { EffectNumbers } from "../effectiveness";
 import { ExplainerFigure } from "../explainer/explainer-figure";
 import { motionScene, orderPlayer, useClockState, useExplainer, type ExplainerPlayer } from "../explainer/use-explainer";
 import { Icon } from "../icons";
@@ -20,13 +22,13 @@ const BEATS: Record<string, string[]> = { how: ["delivery", "routine"], delivery
  * One comparison, one story: a question, one line about the pair, and one film
  * with both methods in it from start to finish. Everything else is below.
  */
-export function ComparePage({ story, isDraft, note, part, row, children }: { story: PairStory; isDraft: boolean; note: ReactNode; part?: string; row?: string; children: ReactNode }) {
+export function ComparePage({ story, effects, isDraft, note, part, row, children }: { story: PairStory; effects: Effects; isDraft: boolean; note: ReactNode; part?: string; row?: string; children: ReactNode }) {
   const films = useMemo(() => [story.film], [story]);
   const player = useExplainer(films);
-  return player && <Page {...{ story, isDraft, note, part, row, player }}>{children}</Page>;
+  return player && <Page {...{ story, effects, isDraft, note, part, row, player }}>{children}</Page>;
 }
 
-function Page({ story, isDraft, note, part, row, children, player }: { story: PairStory; isDraft: boolean; note: ReactNode; part?: string; row?: string; children: ReactNode; player: ExplainerPlayer }) {
+function Page({ story, effects, isDraft, note, part, row, children, player }: { story: PairStory; effects: Effects; isDraft: boolean; note: ReactNode; part?: string; row?: string; children: ReactNode; player: ExplainerPlayer }) {
   const { a, b, titles, rows, film } = story;
   const pair = `${a}+${b}`;
   const { step, started } = useClockState(player);
@@ -130,6 +132,21 @@ function Page({ story, isDraft, note, part, row, children, player }: { story: Pa
               <span role="columnheader">{titles[0]}</span>
               <span role="columnheader">{titles[1]}</span>
             </div>
+            {effects[a] && effects[b] && (
+              <div role="row" data-criterion="effectiveness" className="compare-row">
+                <span role="rowheader" className="font-bold text-primary">How well does it work in the first year?</span>
+                {[a, b].map((m) => (
+                  <span key={m} role="cell" data-ask-method={m}>
+                    {effects[m]!.map((e) => (
+                      <span key={e.variant ?? m} className="block">
+                        {e.label && <span className="block font-semibold">{e.label}</span>}
+                        <EffectNumbers effect={e} />
+                      </span>
+                    ))}
+                  </span>
+                ))}
+              </div>
+            )}
             {[...rows].sort((x, y) => Number(y.criterion === lens) - Number(x.criterion === lens)).map((r) => (
               <div key={r.criterion} role="row" data-criterion={r.criterion} data-lit={lens === r.criterion || undefined} className="compare-row">
                 <span role="rowheader" className="font-bold text-primary">{r.lens}</span>

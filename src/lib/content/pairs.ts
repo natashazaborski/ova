@@ -49,6 +49,7 @@ const pictureKey = (plain: Plain, id: MethodId, picture: PlainBeat["criterion"])
  * common to compare, such as emergency contraception.
  */
 export function pairStory(plain: Plain, library: Library, idA: MethodId, idB: MethodId, find?: (id: string, script: string[]) => Track | null): PairStory | null {
+  if ([idA, idB].some((id) => !library.methods.some((m) => m.id === id))) return null;
   const key = pairKey(plain, library, idA, idB);
   const [a, b] = key.split("|") as [MethodId, MethodId];
   const { fragments, same, lead, lenses, scripts, recap } = plain.compare;

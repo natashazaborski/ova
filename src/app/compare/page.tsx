@@ -8,8 +8,9 @@ import { ComparePage } from "@/components/compare/compare-page";
 import { ComparePicker } from "@/components/compare-picker";
 import { DraftNote, Unpublished } from "@/components/content-status";
 import { buildComparison, type Comparison } from "@/lib/content/comparison";
+import { effectsOf } from "@/lib/content/effectiveness";
 import { compareHref, type MethodId } from "@/lib/content/ids";
-import { findTrack, getLibrary, getPlain, type LoadedLibrary } from "@/lib/content/library";
+import { findTrack, getLibrary, getNumbers, getPlain, type LoadedLibrary } from "@/lib/content/library";
 import { resolvePair } from "@/lib/content/pair";
 import { pairStory } from "@/lib/content/pairs";
 import { getCatalogue, getMethod, getSharedGuidance } from "@/lib/content/selectors";
@@ -41,7 +42,7 @@ async function CompareContent({ loaded, searchParams }: { loaded: LoadedLibrary;
   const { library, stage } = loaded;
   const query = await searchParams;
   const { a, b, problems } = resolvePair(query.a, query.b);
-  const plain = getPlain(), titles = titlesOf(library, plain);
+  const plain = getPlain(), titles = titlesOf(library, plain), effects = effectsOf(getNumbers());
   const unclear = (["a", "b"] as const).find((slot) => typeof query[slot] === "string" && query[slot] in FAMILIES);
   if (unclear) {
     const family = FAMILIES[query[unclear] as string], other = unclear === "a" ? one(query.b) : one(query.a);
@@ -67,12 +68,12 @@ async function CompareContent({ loaded, searchParams }: { loaded: LoadedLibrary;
   }
   const change = query.change === "a" || query.change === "b" ? query.change : undefined;
   const story = a && b && !change && plain ? pairStory(plain, library, a, b, findTrack) : null;
-  const comparison = a && b && !change ? buildComparison(library, story?.a ?? a, story?.b ?? b) : null;
+  const comparison = a && b && !change ? buildComparison(library, story?.a ?? a, story?.b ?? b, effects) : null;
   if (comparison && a && b) {
     const details = <CompareDetails comparison={comparison} emergency={getSharedGuidance(library, "emergency")} titles={titles} />;
     if (story)
       return (
-        <ComparePage key={story.film.id} story={story} isDraft={stage === "draft"} note={<DraftNote stage={stage} />} part={one(query.part)} row={one(query.row)}>
+        <ComparePage key={story.film.id} story={story} effects={effects} isDraft={stage === "draft"} note={<DraftNote stage={stage} />} part={one(query.part)} row={one(query.row)}>
           {details}
         </ComparePage>
       );

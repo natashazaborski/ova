@@ -41,6 +41,9 @@ function stepFor(corpus: Corpus, passage: Passage, topic: TopicId | null, varian
   // A plain line already names the part of the picture it goes with.
   if (passage.plain && passage.steps[0]) return `${passage.steps[0].explainerId}/${passage.steps[0].stepId}`;
   const own = passage.steps.map((s) => `${s.explainerId}/${s.stepId}`).filter(fits);
+  // A question about the lining is shown the lining, even if the sentence covers more.
+  const exact = topic === "lining" || topic === "mucus" ? own.find((k) => k.endsWith(`/${topic}`)) : null;
+  if (exact) return exact;
   if (topic && PICTURED.has(topic) && passage.subject !== "cycle") {
     const explainers = EXPLAINERS.filter((e) => e.level === "simple" && e.methodId === passage.subject && (!variant || !e.variant || e.id === variant) && (!passage.variant || !e.variant || e.id === passage.variant));
     for (const e of explainers) {

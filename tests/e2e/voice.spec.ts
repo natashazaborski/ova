@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { askOva, open, open3d } from "./helpers";
+import { answer, askOva, menu, open, open3d } from "./helpers";
 
 /**
  * A made-up microphone and a made-up transcription service. No real sound is
@@ -67,7 +67,6 @@ test.beforeEach(async ({ page }) => {
 });
 
 const panel = (page: Page) => page.locator("[data-ask-panel]");
-const answer = (page: Page) => page.locator("[data-ask-answer]");
 const box = (page: Page) => page.getByRole("textbox", { name: "Your question" });
 const notice = (page: Page) => page.locator("[data-ask-notice]");
 const player = (page: Page) => page.locator(".explainer:visible");
@@ -111,7 +110,7 @@ test("speak, check, ask, follow up, and hear the answer only on request", async 
   await expect(player(page)).toHaveAttribute("data-step", "patch");
 
   expect(await page.evaluate(() => window.fake.spoken)).toEqual([]);
-  await button(page, "Read aloud").click();
+  await menu(page, /^Read aloud/);
   const said = await page.evaluate(() => window.fake.spoken.join(" "));
   expect(said).toContain("Hormones pass from the patch");
   expect(said).toContain("not clinically reviewed");

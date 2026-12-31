@@ -7,6 +7,8 @@ import { CareLinks } from "@/components/care-links";
 import { readSlug } from "@/lib/handoff/links";
 import { judge } from "@/lib/handoff/registry";
 import { SAMPLE } from "@/lib/handoff/sample";
+import { effectsOf } from "@/lib/content/effectiveness";
+import { getReviewedNumbers } from "@/lib/content/library";
 import { buildTakeHome, type TakeHome } from "@/lib/handoff/take-home";
 
 /** The title never names a method, because it stays in browser history. */
@@ -30,7 +32,7 @@ async function find(slug: string): Promise<TakeHome | null> {
   const ids = readSlug(slug);
   if (!ids) return null;
   const { blockers, library, release } = judge(ids);
-  return blockers.length === 0 && library && release ? buildTakeHome(library, ids, release) : null;
+  return blockers.length === 0 && library && release ? buildTakeHome(library, ids, release, null, effectsOf(getReviewedNumbers())) : null;
 }
 
 async function Guide({ params }: Pick<PageProps<"/take-home/[guide]">, "params">) {

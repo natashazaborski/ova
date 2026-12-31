@@ -19,9 +19,8 @@ const SPEEDS = [["0.75", "Slower"], ["1", "Normal"], ["1.25", "Faster"]] as cons
 export type FigureProps = {
   player: ExplainerPlayer;
   title?: string;
+  /** The page says so once, in words. This only tells people about the voice. */
   isDraft: boolean;
-  /** Small words above the title, such as "Example". */
-  kicker?: string;
   /** Names over the two halves of a comparison. */
   heads?: [string, string];
   /** Other ways of seeing the same thing, offered under More. */
@@ -39,7 +38,7 @@ export type FigureProps = {
  * The one player, used on every page: picture, one caption, one bar. It opens
  * paused and never starts by itself. Anything needed less often is under More.
  */
-export function ExplainerFigure({ player, title, isDraft, kicker, heads, pictures = [], still, onFind, lit, className = "" }: FigureProps) {
+export function ExplainerFigure({ player, title, isDraft, heads, pictures = [], still, onFind, lit, className = "" }: FigureProps) {
   const { explainer, clock, act, select } = player;
   const { step, playing, loop, started, rate } = useClockState(player);
   const calm = useReducedMotion();
@@ -76,9 +75,9 @@ export function ExplainerFigure({ player, title, isDraft, kicker, heads, picture
 
   return (
     <div role="group" aria-label={title ?? explainer.title} className={`explainer ${className}`} data-explainer={explainer.id} data-step={explainer.steps[step].id} data-playing={playing || undefined} data-ask-method={explainer.pair || explainer.methodId === "cycle" ? undefined : explainer.methodId}>
+      <div className="explainer-board">
       <div className="explainer-head">
         <div className="min-w-0">
-          {kicker && <p className="text-[0.875rem] leading-tight font-semibold text-action">{kicker}</p>}
           <h2 className="font-heading text-[min(1.1875rem,5.2vw)] leading-tight font-bold">{explainer.pair ? explainer.steps[step].name : (title ?? explainer.title)}</h2>
         </div>
         {!still && (
@@ -95,7 +94,6 @@ export function ExplainerFigure({ player, title, isDraft, kicker, heads, picture
       )}
 
       {still ?? (
-        <>
           <div ref={frame} className="explainer-picture @container">
             {heads && (
               <div className="explainer-heads" aria-hidden="true">
@@ -115,7 +113,10 @@ export function ExplainerFigure({ player, title, isDraft, kicker, heads, picture
               )}
             </div>
           </div>
-          <div className="px-[16px] pb-[14px] sm:px-[22px]">
+      )}
+      </div>
+      {!still && (
+          <div className="explainer-words">
             <p aria-live={playing ? "off" : "polite"} data-caption className="explainer-caption" style={room}>
               <span>
               <Terms key={`${explainer.id}-${step}`} text={explainer.text[step].caption} />
@@ -126,14 +127,17 @@ export function ExplainerFigure({ player, title, isDraft, kicker, heads, picture
                 <Icon name={calm ? "arrow" : playing ? "pause" : "play"} className="size-7" />
               </button>
               <Progress clock={clock} explainer={explainer} step={step} />
-              {!quiet && <Sound state={sound.state} toggle={sound.toggle} />}
+              {!quiet && sound.state !== "none" && <Sound state={sound.state} toggle={sound.toggle} />}
               <button type="button" aria-expanded={more} aria-controls={`${id}-more`} onClick={() => setMore(!more)} className="grid size-[44px] shrink-0 place-items-center rounded-full text-primary hover:bg-primary/8" aria-label="More options" title="More options">
                 <Icon name="more" className="size-6 [stroke-width:3.500]" />
               </button>
             </div>
             {sound.state === "failed" && (
-              <p role="status" className="mt-1 text-[0.9375rem] font-medium text-warning">
-                The recording didn’t load. The words are above, and the picture still plays.
+              <p role="status" className="mt-1 flex flex-wrap items-center gap-x-3 text-[0.9375rem] font-medium text-warning">
+                The sound didn’t start.
+                <button type="button" onClick={() => (sound.retry(), requestAnimationFrame(() => clock.play()))} className="link-action text-[0.9375rem]">
+                  Try again
+                </button>
               </p>
             )}
             {more && (
@@ -171,13 +175,12 @@ export function ExplainerFigure({ player, title, isDraft, kicker, heads, picture
                 {told && <Transcript explainer={explainer} onFind={onFind} quiet={quiet} />}
                 <p className="mt-2 text-sm leading-snug text-ink-soft">
                   {explainer.note}
-                  {isDraft && " Draft, subject to clinical review."}
-                  {!quiet && sound.state === "none" && " Sound is off because this one has no recording yet."}
+                  {!quiet && explainer.track?.computer && " The voice is made by a computer."}
+                  {!quiet && explainer.track && !explainer.track.heard && isDraft && " Nobody has checked this recording yet."}
                 </p>
               </div>
             )}
           </div>
-        </>
       )}
       <noscript>
         <div className="px-[16px] pb-4 sm:px-[22px]">
@@ -188,13 +191,12 @@ export function ExplainerFigure({ player, title, isDraft, kicker, heads, picture
   );
 }
 
-/** Says plainly when there is no recording, instead of playing something else. */
+/** Here only when there is a recording to hear. */
 function Sound({ state, toggle }: { state: ReturnType<typeof useNarration>["state"]; toggle: () => void }) {
-  const on = state === "on" || state === "loading";
-  const words = state === "none" ? "No sound yet" : on ? "Sound on" : "Sound off";
+  const on = state !== "off";
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={state === "none" ? "Sound, not recorded yet" : "Sound"} title={state === "none" ? "This one hasn’t been recorded yet" : undefined} disabled={state === "none"} onClick={toggle} className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full px-2 text-[0.9375rem] font-medium whitespace-nowrap text-primary enabled:hover:bg-primary/8 disabled:text-ink-soft">
-      <Icon name={on ? "sound" : "mute"} className="size-[22px]" /> <span className="explainer-sound">{words}</span>
+    <button type="button" role="switch" aria-checked={on} aria-label="Sound" onClick={toggle} className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full px-2 text-[0.9375rem] font-semibold whitespace-nowrap text-action hover:bg-primary/8">
+      <Icon name={on ? "sound" : "mute"} className="size-[22px]" /> <span className="explainer-sound">{on ? "Sound on" : "Sound off"}</span>
     </button>
   );
 }

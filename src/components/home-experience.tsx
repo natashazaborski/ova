@@ -1,19 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import type { MethodId } from "@/lib/content/ids";
+import { useSearchParams } from "next/navigation";
+import type { Effect } from "@/lib/content/effectiveness";
+import { compareHref, type MethodId } from "@/lib/content/ids";
 import type { ExplainerContent } from "@/lib/explainer/captions";
 import { CHOICE } from "@/lib/choice-style";
 import { AskPage } from "./ask/ask-here";
 import { useAsk } from "./ask/ask-provider";
-import { ExplainerFigure } from "./explainer/explainer-figure";
+import { Effectiveness } from "./effectiveness";
 import { useExplainer } from "./explainer/use-explainer";
+import { FilmFigure } from "./explainer/film-figure";
 import { HeroComposition } from "./hero-composition";
 import { Icon } from "./icons";
+import { MethodPicker } from "./method-picker";
 import { Terms } from "./terms/terms";
 
-export type HomeMethod = { id: MethodId; title: string; summary: string; the: string; explainer: ExplainerContent };
+export type HomeMethod = { id: MethodId; title: string; summary: string; the: string; how: string; like: string[]; tricky: string[]; effects: Effect[]; event: string[] | null; films: ExplainerContent[] };
 
 const INTENTS = [
   { text: "I’m thinking about birth control", href: "/birth-controls?goal=considering" },
@@ -24,14 +27,31 @@ const INTENTS = [
   { text: "Something else", href: "/explore" },
 ];
 
-/** A short invitation beside a real, playable example. Pick a method and both change together. */
-export function HomeExperience({ methods, isDraft }: { methods: HomeMethod[]; isDraft: boolean }) {
+/** Reads the method from the address, so links and Back work, and shows it whole. */
+export function HomeExperience(props: { methods: HomeMethod[]; isDraft: boolean; picked?: null }) {
+  return props.picked === null ? <Home {...props} asked={null} /> : <FromAddress {...props} />;
+}
+function FromAddress(props: { methods: HomeMethod[]; isDraft: boolean }) {
+  return <Home {...props} asked={useSearchParams().get("method")} />;
+}
+
+function Home({ methods, isDraft, asked }: { methods: HomeMethod[]; isDraft: boolean; asked: string | null }) {
   const { open } = useAsk();
+  const picked = methods.find((m) => m.id === asked) ?? null;
+  // An everyday example until someone picks. It is labelled as one, and it is not a suggestion.
+  const method = picked ?? methods.find((m) => m.id === "patch") ?? methods[0];
   return (
     <div className="wrap">
-      <AskPage kind="other" methods={[]} back="Back to the page" />
-      {methods.length > 0 ? <Example methods={methods} isDraft={isDraft} /> : <Waiting />}
-      <section id="start" aria-labelledby="start-title" className="mt-12 border-t border-rule pt-8 md:mt-14">
+      {method ? (
+        // One key for the whole screen. Words, numbers, film, sound and sources change together.
+        <Method key={method.id} method={method} methods={methods} example={!picked} isDraft={isDraft} />
+      ) : (
+        <>
+          <AskPage kind="other" methods={[]} back="Back to the page" />
+          <Waiting />
+        </>
+      )}
+      <section id="start" aria-labelledby="start-title" className="mt-14 border-t border-rule pt-8">
         <h2 id="start-title" className="title-section">
           What brings you here today?
         </h2>
@@ -53,69 +73,91 @@ export function HomeExperience({ methods, isDraft }: { methods: HomeMethod[]; is
             </li>
           ))}
         </ul>
+        <Link href="/birth-controls" className="link-action mt-5">
+          See all methods <Icon name="arrow" />
+        </Link>
       </section>
     </div>
   );
 }
 
-const Title = () => (
-  <h1 className="font-heading text-[min(2.75rem,12vw)] leading-[1.02] font-medium tracking-[-0.035em] [word-spacing:.05em] md:text-[clamp(3rem,5.2vw,4.5rem)]">
-    Birth control, made&nbsp;clear.
-  </h1>
-);
-
-function Example({ methods, isDraft }: { methods: HomeMethod[]; isDraft: boolean }) {
-  const [id, setId] = useState<MethodId>(() => (methods.some((m) => m.id === "patch") ? "patch" : methods[0].id));
-  const method = methods.find((m) => m.id === id)!;
-  const all = useMemo(() => methods.map((m) => m.explainer), [methods]);
-  const player = useExplainer(all, methods.find((m) => m.id === "patch")?.explainer.id);
-  if (!player) return null;
-  const choose = (next: MethodId) => {
-    setId(next);
-    player.open(methods.find((m) => m.id === next)!.explainer.id);
-  };
+function Method({ method, methods, example, isDraft }: { method: HomeMethod; methods: HomeMethod[]; example: boolean; isDraft: boolean }) {
+  const { id, title, summary, the, how, like, tricky, effects, event, films } = method;
+  const player = useExplainer(films);
+  const guide = `/birth-controls/${id}`;
   return (
-    <div className="home-top" data-home-method={id}>
-      <div className="home-words">
-        <Title />
-        <p className="mt-3 text-[1.0625rem] md:text-xl md:leading-8">Pick a method and watch how it works.</p>
-        <label htmlFor="home-method" className="sr-only">
-          Method to watch
-        </label>
-        <div className="relative mt-3 md:hidden">
-          <select id="home-method" value={id} onChange={(e) => choose(e.target.value as MethodId)} className="min-h-[48px] w-full appearance-none rounded-full border-[1.5px] border-control bg-surface pr-11 pl-5 font-semibold text-primary">
-            {methods.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.title}
-              </option>
-            ))}
-          </select>
-          <Icon name="chevron" className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2" />
+    <div data-home-method={id} data-ask-method={id}>
+      <AskPage kind="guide" methods={[{ id, title }]} back="Back to the page" />
+      <div className="home-top" data-ask-topic="what">
+        <div className="home-words">
+          <p className="home-kicker">Birth control{example && <span> · example</span>}</p>
+          {/* Next keeps the address and the page in step, so Back brings the last method back. */}
+          <MethodPicker methods={methods} value={id} onChoose={(next) => window.history.pushState(null, "", `/?method=${next}`)} />
+          <p className="home-summary">
+            <Terms text={summary} />
+          </p>
+          <Effectiveness effects={effects} event={event} id="home-effect" />
         </div>
-        <div role="group" aria-label="Method to watch" className="mt-6 hidden flex-wrap gap-2 md:flex">
-          {methods.map((m) => (
-            <button key={m.id} type="button" aria-pressed={m.id === id} onClick={() => choose(m.id)} className={`min-h-[44px] rounded-full border-[1.5px] px-4 text-[0.9375rem] font-semibold transition-colors ${m.id === id ? "border-primary bg-primary text-white" : "border-control/60 text-primary hover:bg-selected"}`}>
-              {m.title}
-            </button>
-          ))}
+        <div className="home-figure">{player && <FilmFigure player={player} figureKey={`guide:${id}`} isDraft={isDraft} />}</div>
+        <div className="home-more">
+          <a href="#pros" className="btn btn-primary btn-big">
+            See pros and cons
+          </a>
+          <Link href={compareHref(id)} className="link-action text-lg no-underline! hover:underline!">
+            Compare <Icon name="arrow" />
+          </Link>
         </div>
       </div>
-      <div className="home-figure">
-        <ExplainerFigure player={player} kicker={isDraft ? "Example · Draft for clinical review" : "Example"} isDraft={isDraft} />
+      <div className="home-foot">
+        {isDraft ? <p className="text-ink-soft">Draft for clinical review</p> : <span />}
+        {!event && (
+          <Link href={`${guide}#${id}-numbers`} className="link-action no-underline! hover:underline!">
+            How we calculate effectiveness
+          </Link>
+        )}
+        <Link href={`${guide}#${id}-help`} className="link-action no-underline! hover:underline!">
+          When to get help
+        </Link>
       </div>
-      <div className="home-more" aria-live="polite" data-ask-method={id}>
-        <p className="max-w-[34rem]">
-          <span className="font-bold text-primary">{method.title}.</span> <Terms key={id} text={method.summary} />
+
+      <section id="pros" aria-labelledby="pros-title" data-ask-topic="benefits" className="home-pros">
+        <h2 id="pros-title" className="title-section">
+          Pros and cons of {the}
+        </h2>
+        <div className="mt-4 grid gap-x-14 gap-y-6 md:grid-cols-2">
+          <Points kind="plus" title="What you might like" lines={like} />
+          <Points kind="minus" title="What can be tricky" lines={tricky} />
+        </div>
+      </section>
+      <section aria-labelledby="how-title" data-ask-topic="how" className="mt-10 max-w-[46rem]">
+        <h2 id="how-title" className="title-section">
+          How it works
+        </h2>
+        <p className="mt-2 text-[1.125rem]">
+          <Terms text={how} />
         </p>
-        <div className="mt-3 flex flex-wrap items-center gap-x-7 gap-y-2">
-          <Link href={`/birth-controls/${id}`} className="btn btn-primary btn-big">
-            More about {method.the} <Icon name="arrow" />
-          </Link>
-          <Link href="/compare" className="link-action no-underline! hover:underline!">
-            Compare two methods
-          </Link>
-        </div>
-      </div>
+        <Link href={guide} className="link-action mt-2">
+          Go deeper: the full guide to {the} <Icon name="arrow" />
+        </Link>
+      </section>
+    </div>
+  );
+}
+
+function Points({ kind, title, lines }: { kind: "plus" | "minus"; title: string; lines: string[] }) {
+  return (
+    <div>
+      <h3 className="font-bold">{title}</h3>
+      <ul className="mt-2 space-y-2.5">
+        {lines.map((line) => (
+          <li key={line} className="flex gap-3">
+            <Icon name={kind} className={`mt-1 size-5 [stroke-width:2.500] ${kind === "plus" ? "text-action" : "text-[#a13f2d]"}`} />
+            <span>
+              <Terms text={line} />
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -125,7 +167,7 @@ function Waiting() {
   return (
     <div className="home-top">
       <div className="home-words">
-        <Title />
+        <h1 className="title-display">Birth control, made&nbsp;clear.</h1>
         <p className="mt-4 max-w-[31rem] text-[1.0625rem] md:text-xl md:leading-8">See how each method works, compare two side by side and ask questions as you go.</p>
         <div className="mt-6 flex flex-wrap items-center gap-x-7 gap-y-2">
           <Link href="/birth-controls" className="btn btn-primary btn-big">
